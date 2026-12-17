@@ -1,0 +1,161 @@
+// Package server is the agent's authenticated, allowlisted HTTP API.
+package server
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"strconv"
+
+	"github.com/panel/agent/internal/docker"
+	"github.com/panel/agent/internal/metrics"
+	"github.com/panel/agent/internal/validate"
+)
+
+type Config struct{ Token string }
+
+type Metrics interface {
+	Collect(ctx context.Context) (*metrics.Snapshot, error)
+}
+
+const maxTail = 5000
+
+type srv struct {
+	d docker.API
+	m Metrics
+}
+
+func New(cfg Config, d docker.API, m Metrics) http.Handler {
+	s := &srv{d: d, m: m}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
+	mux.HandleFunc("GET /v1/metrics", s.metrics)
+	mux.HandleFunc("GET /v1/containers", s.list)
+	mux.HandleFunc("GET /v1/containers/{id}", s.inspect)
+	mux.HandleFunc("GET /v1/containers/{id}/logs", s.logs)
+	mux.HandleFunc("GET /v1/containers/{id}/stats", s.stats)
+	mux.HandleFunc("POST /v1/containers/{id}/{action}", s.action)
+	return auth(cfg.Token, mux)
+}
+
+func auth(token string, next http.Handler) http.Handler {
+	want := []byte("Bearer " + token)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got := []byte(r.Header.Get("Authorization"))
+		if token == "" || subtle.ConstantTimeCompare(got, want) != 1 {
+			writeErr(w, 401, "unauthorized")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+func writeErr(w http.ResponseWriter, code int, msg string) { writeJSON(w, code, map[string]string{"error": msg}) }
+
+// fail maps backend errors; internal details are logged, never returned.
+func fail(w http.ResponseWriter, err error) {
+	if errors.Is(err, docker.ErrNotFound) {
+		writeErr(w, 404, "not found")
+		return
+	}
+	log.Printf("backend error: %v", err)
+	writeErr(w, 502, "backend error")
+}
+
+func (s *srv) id(w http.ResponseWriter, r *http.Request) (string, bool) {
+	id := r.PathValue("id")
+	if err := validate.ContainerRef(id); err != nil {
+		writeErr(w, 400, err.Error())
+		return "", false
+	}
+	return id, true
+}
+
+func (s *srv) metrics(w http.ResponseWriter, r *http.Request) {
+	snap, err := s.m.Collect(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, 200, snap)
+}
+func (s *srv) list(w http.ResponseWriter, r *http.Request) {
+	cs, err := s.d.List(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, 200, cs)
+}
+func (s *srv) inspect(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.id(w, r)
+	if !ok {
+		return
+	}
+	d, err := s.d.Inspect(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, 200, d)
+}
+func (s *srv) stats(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.id(w, r)
+	if !ok {
+		return
+	}
+	st, err := s.d.Stats(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, 200, st)
+}
+func (s *srv) action(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.id(w, r)
+	if !ok {
+		return
+	}
+	a := r.PathValue("action")
+	if a != "start" && a != "stop" && a != "restart" {
+		writeErr(w, 404, "unknown action")
+		return
+	}
+	if err := s.d.Action(r.Context(), id, a); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(204)
+}
+func (s *srv) logs(w http.ResponseWriter, r *http.Request) {
+	id, ok := s.id(w, r)
+	if !ok {
+		return
+	}
+	tail := 100
+	if q := r.URL.Query().Get("tail"); q != "" {
+		n, err := strconv.Atoi(q)
+		if err != nil || n < 0 || n > maxTail {
+			writeErr(w, 400, "tail must be an integer between 0 and "+strconv.Itoa(maxTail))
+			return
+		}
+		tail = n
+	}
+	rc, err := s.d.Logs(r.Context(), id, tail)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	defer rc.Close()
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = io.Copy(w, rc)
+}

@@ -1,0 +1,15 @@
+[Unit]
+Description=Panel host agent
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+EnvironmentFile=/opt/panel/agent.env
+ExecStart=/usr/local/bin/panel-agent
+Restart=always
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target
