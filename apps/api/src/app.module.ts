@@ -19,6 +19,9 @@ import { AppsService } from './apps/apps.service';
 import { RegistriesController } from './apps/registries.controller';
 import { RegistriesService } from './apps/registries.service';
 import { DeployService } from './apps/deploy.service';
+import { DatabasesController } from './databases/databases.controller';
+import { DatabasesService } from './databases/databases.service';
+import { DefinitionRegistry } from './services/registry';
 import { DnsController } from './dns/dns.controller';
 import { DnsService } from './dns/dns.service';
 import { DomainsController } from './domains/domains.controller';
@@ -30,8 +33,8 @@ import { Public } from './rbac/decorators';
 
 @Module({
   imports: [InfraModule],
-  controllers: [HealthController, AuthController, UsersController, ServerController, DockerController, AppsController, RegistriesController, DomainsController, DnsController],
-  providers: [AuditService, SessionStore, RateLimiter, TotpService, AuthService, UsersService, AppsService, DeployService, RegistriesService, DomainsService, DnsService, CertsService, NginxService, RenewalService,
+  controllers: [HealthController, AuthController, UsersController, ServerController, DockerController, AppsController, RegistriesController, DomainsController, DnsController, DatabasesController],
+  providers: [AuditService, SessionStore, RateLimiter, TotpService, AuthService, UsersService, AppsService, DeployService, RegistriesService, DomainsService, DnsService, DatabasesService, DefinitionRegistry, CertsService, NginxService, RenewalService,
     { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionsGuard }],
 })
 export class AppModule {}

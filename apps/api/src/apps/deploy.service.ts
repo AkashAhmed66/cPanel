@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { type AgentClient, type BuildResult, type RunSpec } from '@panel/shared';
 import { AuditService } from '../audit/audit.service';
-import { AGENT, APP_REPO, SECRETS } from '../infra/tokens';
+import { AGENT, APP_REPO, DB_REPO, SECRETS } from '../infra/tokens';
+import type { DbRepo } from '../databases/types';
 import type { SecretService } from '../secrets/secret.service';
 import { stackName } from './apps.service';
 import { APPS_NETWORK, appAlias } from '../domains/nginx.service';
@@ -29,7 +30,7 @@ export class DeployService implements OnModuleInit {
   private gate = new Gate(() => this.opts.maxConcurrent);
   private inflight = new Set<Promise<void>>();
 
-  constructor(@Inject(APP_REPO) private repo: AppRepo, @Inject(SECRETS) private secrets: SecretService, @Inject(AGENT) private agent: AgentClient, private audit: AuditService, private registries: RegistriesService) {}
+  constructor(@Inject(APP_REPO) private repo: AppRepo, @Inject(SECRETS) private secrets: SecretService, @Inject(AGENT) private agent: AgentClient, private audit: AuditService, private registries: RegistriesService, @Inject(DB_REPO) private dbRepo: DbRepo) {}
 
   /** Deployments interrupted by an API restart can never finish; mark them failed instead of leaving them "building" forever. */
   async onModuleInit() {
@@ -137,6 +138,8 @@ export class DeployService implements OnModuleInit {
         labels: { 'panel.app': app0.id, 'panel.deployment': dep.id },
         // reachable by the public nginx under a stable name that every new version takes over
         network: APPS_NETWORK, aliases: [appAlias(app0.slug)],
+        // private networks of the databases this application is linked to
+        extraNetworks: (await this.dbRepo.linksForApp(app0.id)).map((l) => l.instance.networkName),
       };
       // A fixed host port cannot be shared by two containers: free it first, restore the old version on failure.
       if (snap.hostPort && prevLive?.containerName) { await out(`Stopping previous version to free port ${snap.hostPort}`); await this.agent.containerAction(prevLive.containerName, 'stop'); prevStopped = true; }

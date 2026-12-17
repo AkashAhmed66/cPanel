@@ -18,7 +18,7 @@ func ContainerRef(s string) error {
 
 var (
 	imageRef = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.:/@-]{0,254}$`)
-	envKey   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+	envKey   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]{0,127}$`) // dots allowed: Elasticsearch/OpenSearch take dotted settings
 	volName  = regexp.MustCompile(`^panel-[a-z0-9][a-z0-9_.-]{0,100}$`)
 	mountDst = regexp.MustCompile(`^/[A-Za-z0-9_./-]{0,200}$`)
 )

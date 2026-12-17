@@ -1,0 +1,20 @@
+id: redis
+name: Redis
+category: keyvalue
+description: An in-memory key-value store, cache and message broker.
+image: redis
+versions: ["8", "7"]
+defaultVersion: "7"
+port: 6379
+rootUser: default
+dataPath: /data
+env:
+  REDIS_PASSWORD: "${rootPassword}"
+command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$REDIS_PASSWORD\""]
+healthcheck:
+  test: ["CMD-SHELL", "redis-cli -a \"$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+  interval: 10
+  startPeriod: 5
+resources: { memoryMb: 256, minMemoryMb: 64 }
+connection: { template: "redis://:${password}@${host}:${port}", envName: REDIS_URL }
+capabilities: { users: none, backup: volume }

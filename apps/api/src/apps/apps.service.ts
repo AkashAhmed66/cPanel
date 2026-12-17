@@ -3,7 +3,8 @@ import { AgentRejectedError, type AgentClient, type StackValidation, isContainer
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { viaAgent } from '../common/agent-errors';
-import { AGENT, APP_REPO, SECRETS } from '../infra/tokens';
+import { AGENT, APP_REPO, DB_REPO, SECRETS } from '../infra/tokens';
+import type { DbRepo } from '../databases/types';
 import { NginxService } from '../domains/nginx.service';
 import type { SecretService } from '../secrets/secret.service';
 import type { AppRecord, AppRepo, DeploymentRecord } from './types';
@@ -34,7 +35,7 @@ export const slugify = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-'
 
 @Injectable()
 export class AppsService {
-  constructor(@Inject(APP_REPO) readonly repo: AppRepo, @Inject(SECRETS) private secrets: SecretService, @Inject(AGENT) private agent: AgentClient, private audit: AuditService, private nginx: NginxService) {}
+  constructor(@Inject(APP_REPO) readonly repo: AppRepo, @Inject(SECRETS) private secrets: SecretService, @Inject(AGENT) private agent: AgentClient, private audit: AuditService, private nginx: NginxService, @Inject(DB_REPO) private dbRepo: DbRepo) {}
 
   view(a: AppRecord, deps?: DeploymentRecord[]) {
     const { gitTokenEnc, composeEnc, ...rest } = a;
@@ -127,6 +128,7 @@ export class AppsService {
     if (a.sourceType === 'compose') await viaAgent(() => this.agent.removeStack(stackName(a.slug), volumes)).catch((e) => { if (!(e instanceof Error && /not found/i.test(e.message))) throw e; });
     else for (const d of await this.repo.listDeployments(id)) if (d.containerName && d.status !== 'failed') await this.agent.removeContainer(d.containerName).catch(() => {});
     await this.nginx.detachApp(actor, id);
+    for (const l of await this.dbRepo.linksForApp(id)) await this.dbRepo.deleteLink(l.instanceId, id);
     await this.repo.deleteApp(id);
     await this.audit.record({ actorId: actor, action: 'app.deleted', target: id, meta: { name: a.name, volumes } });
   }

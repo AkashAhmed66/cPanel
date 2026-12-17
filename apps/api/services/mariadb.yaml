@@ -1,0 +1,22 @@
+id: mariadb
+name: MariaDB
+category: relational
+description: A community-developed, MySQL-compatible relational database.
+image: mariadb
+versions: ["11", "10.11"]
+defaultVersion: "11"
+port: 3306
+rootUser: root
+database: true
+dataPath: /var/lib/mysql
+env:
+  MARIADB_ROOT_PASSWORD: "${rootPassword}"
+  MARIADB_DATABASE: "${database}"
+healthcheck:
+  test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uroot -p\"$MARIADB_ROOT_PASSWORD\" --silent && mariadb -h 127.0.0.1 -uroot -p\"$MARIADB_ROOT_PASSWORD\" -N -e 'select 1' | grep -q 1"]
+  interval: 10
+  retries: 12
+  startPeriod: 30
+resources: { memoryMb: 512, minMemoryMb: 256 }
+connection: { template: "mysql://${user}:${password}@${host}:${port}/${database}", envName: DATABASE_URL }
+capabilities: { users: sql, backup: logical }

@@ -56,6 +56,20 @@ func (f *fakeDocker) AttachNetwork(ctx context.Context, c, n, a string) error {
 	f.actions = append(f.actions, "attach:"+c+":"+n+":"+a)
 	return nil
 }
+func (f *fakeDocker) RemoveVolume(ctx context.Context, n string) error {
+	if !docker.ValidDBVolume(n) {
+		return errors.New("refusing")
+	}
+	f.actions = append(f.actions, "rmvol:"+n)
+	return nil
+}
+func (f *fakeDocker) RemoveNetwork(ctx context.Context, n string) error {
+	if !docker.ValidDBNetwork(n) {
+		return errors.New("refusing")
+	}
+	f.actions = append(f.actions, "rmnet:"+n)
+	return nil
+}
 func (f *fakeDocker) Remove(ctx context.Context, id string) error {
 	if id == "foreign" {
 		return docker.ErrNotManaged

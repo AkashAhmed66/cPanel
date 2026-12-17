@@ -1,0 +1,23 @@
+id: mongodb
+name: MongoDB
+category: document
+description: A document database for flexible, JSON-like data.
+image: mongo
+versions: ["8", "7", "6"]
+defaultVersion: "7"
+port: 27017
+rootUser: root
+database: true
+dataPath: /data/db
+env:
+  MONGO_INITDB_ROOT_USERNAME: root
+  MONGO_INITDB_ROOT_PASSWORD: "${rootPassword}"
+  MONGO_INITDB_DATABASE: "${database}"
+healthcheck:
+  test: ["CMD-SHELL", "mongosh --quiet -u root -p \"$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval \"db.adminCommand('ping').ok\" | grep -q 1"]
+  interval: 10
+  retries: 12
+  startPeriod: 30
+resources: { memoryMb: 768, minMemoryMb: 384 }
+connection: { template: "mongodb://${user}:${password}@${host}:${port}/${database}?authSource=admin", envName: MONGODB_URI }
+capabilities: { users: sql, backup: logical }

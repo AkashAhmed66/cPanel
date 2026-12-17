@@ -7,11 +7,20 @@ export class AgentRejectedError extends Error { constructor(m: string, public de
 
 export interface RunSpec {
   name: string; image: string; env?: Record<string, string>;
-  ports?: { container: number; host: number }[]; volumes?: { name: string; target: string }[];
+  ports?: { container: number; host: number; bind?: '0.0.0.0' | '127.0.0.1' }[]; volumes?: { name: string; target: string }[];
   restart?: 'no' | 'always' | 'unless-stopped' | 'on-failure'; memoryMb?: number; cpus?: number; labels?: Record<string, string>;
   /** Join a panel network (e.g. panel-apps) under stable aliases so the public nginx can reach the app by name. */
   network?: string; aliases?: string[];
+  /** More panel networks to join (a database's private network). */
+  extraNetworks?: string[];
+  command?: string[]; nofile?: number;
+  healthcheck?: { test: string[]; intervalSec: number; timeoutSec: number; retries: number; startPeriodSec: number };
 }
+export interface DbArgs { name?: string; password?: string; database?: string; privilege?: 'readwrite' | 'readonly' }
+export interface DbOpResult { items?: string[]; info?: string }
+export interface DbBackupInfo { file: string; kind: 'logical' | 'volume'; size: number }
+const BACKUP_FILE = /^[a-z0-9][a-z0-9._-]{0,150}$/;
+export const isBackupFile = (s: string) => BACKUP_FILE.test(s) && !s.includes('..');
 export interface RegistryAuth { server: string; username: string; password: string }
 export interface StackSpec { compose: string; env?: Record<string, string>; appId?: string; pull?: boolean; registries?: RegistryAuth[]; route?: { service: string; alias: string } }
 export interface AcmeAccount { email: string; keyPem: string; registration: string }
@@ -120,4 +129,16 @@ export class AgentClient {
   async issueCert(req: { domains: string[]; email: string; directoryUrl: string; account?: AcmeAccount; challenge?: 'http-01' | 'dns-01' }): Promise<IssueResult> { return (await this.raw('/v1/acme/issue', this.jsonInit(req), 5 * 60_000)).json() as Promise<IssueResult>; }
   async revokeCert(req: { fullchain: string; directoryUrl: string; account: AcmeAccount }): Promise<void> { await this.raw('/v1/acme/revoke', this.jsonInit(req), 60_000); }
   async attachNetwork(container: string, network: string, alias: string): Promise<void> { this.ref(container); await this.raw('/v1/networks/attach', this.jsonInit({ container, network, alias }), 30_000); }
+
+  // ---- databases ----
+  /** One operation from the agent's fixed catalogue (users, databases, version). Never a free-form command. */
+  async dbOp(container: string, op: string, args: DbArgs = {}): Promise<DbOpResult> { this.ref(container); return (await this.raw(`/v1/db/${encodeURIComponent(container)}/op`, this.jsonInit({ op, args }), 5 * 60_000)).json() as Promise<DbOpResult>; }
+  /** Online dump (or a cold volume copy for engines without one). Can take a long time. */
+  async dbBackup(container: string): Promise<DbBackupInfo> { this.ref(container); return (await this.raw(`/v1/db/${encodeURIComponent(container)}/backup`, { method: 'POST' }, 2 * 3600_000)).json() as Promise<DbBackupInfo>; }
+  async dbRestore(container: string, file: string): Promise<void> { this.ref(container); if (!isBackupFile(file)) throw new Error('Invalid backup file'); await this.raw(`/v1/db/${encodeURIComponent(container)}/restore`, this.jsonInit({ file }), 2 * 3600_000); }
+  /** The raw response, so large backups can be streamed to the caller without buffering. */
+  async backupResponse(file: string): Promise<Response> { if (!isBackupFile(file)) throw new Error('Invalid backup file'); return this.raw(`/v1/backups/${encodeURIComponent(file)}`, {}, 3600_000); }
+  async deleteBackup(file: string): Promise<void> { if (!isBackupFile(file)) throw new Error('Invalid backup file'); await this.raw(`/v1/backups/${encodeURIComponent(file)}`, { method: 'DELETE' }, 60_000); }
+  async removeVolume(name: string): Promise<void> { await this.raw(`/v1/volumes/${encodeURIComponent(name)}`, { method: 'DELETE' }, 60_000); }
+  async removeNetwork(name: string): Promise<void> { await this.raw(`/v1/networks/${encodeURIComponent(name)}`, { method: 'DELETE' }, 60_000); }
 }

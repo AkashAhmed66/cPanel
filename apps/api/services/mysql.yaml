@@ -1,0 +1,22 @@
+id: mysql
+name: MySQL
+category: relational
+description: The world's most popular open-source relational database.
+image: mysql
+versions: ["8.4", "8.0"]
+defaultVersion: "8.4"
+port: 3306
+rootUser: root
+database: true
+dataPath: /var/lib/mysql
+env:
+  MYSQL_ROOT_PASSWORD: "${rootPassword}"
+  MYSQL_DATABASE: "${database}"
+healthcheck:
+  test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\" --silent && mysql -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\" -N -e 'select 1' | grep -q 1"]
+  interval: 10
+  retries: 12
+  startPeriod: 40
+resources: { memoryMb: 768, minMemoryMb: 512 }
+connection: { template: "mysql://${user}:${password}@${host}:${port}/${database}", envName: DATABASE_URL }
+capabilities: { users: sql, backup: logical }

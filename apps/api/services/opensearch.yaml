@@ -1,0 +1,24 @@
+id: opensearch
+name: OpenSearch
+category: search
+description: The open-source search and analytics suite (single node).
+image: opensearchproject/opensearch
+versions: ["2.18.0", "2.17.1"]
+defaultVersion: "2.18.0"
+port: 9200
+rootUser: admin
+dataPath: /usr/share/opensearch/data
+env:
+  discovery.type: single-node
+  OPENSEARCH_INITIAL_ADMIN_PASSWORD: "${rootPassword}"
+  plugins.security.ssl.http.enabled: "false"
+  OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+healthcheck:
+  test: ["CMD-SHELL", "curl -fsu \"admin:$OPENSEARCH_INITIAL_ADMIN_PASSWORD\" 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' | grep -vq '\"status\":\"red\"'"]
+  interval: 15
+  timeout: 10
+  retries: 12
+  startPeriod: 60
+resources: { memoryMb: 1536, minMemoryMb: 1024, nofile: 65536 }
+connection: { template: "http://${user}:${password}@${host}:${port}", envName: OPENSEARCH_URL }
+capabilities: { users: none, backup: volume }

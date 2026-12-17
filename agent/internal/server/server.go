@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/panel/agent/internal/dbops"
 	"github.com/panel/agent/internal/docker"
 	"github.com/panel/agent/internal/edge"
 	"github.com/panel/agent/internal/metrics"
@@ -20,8 +21,9 @@ import (
 
 type Config struct {
 	Token  string
-	Stacks stack.Runner  // nil disables compose stack endpoints
-	Edge   *edge.Manager // nil disables nginx/certificate endpoints
+	Stacks stack.Runner   // nil disables compose stack endpoints
+	Edge   *edge.Manager  // nil disables nginx/certificate endpoints
+	DB     *dbops.Service // nil disables database endpoints
 }
 
 type Metrics interface {
@@ -42,10 +44,11 @@ type srv struct {
 	m    Metrics
 	st   stack.Runner
 	edge *edge.Manager
+	db   *dbops.Service
 }
 
 func New(cfg Config, d Docker, m Metrics) http.Handler {
-	s := &srv{d: d, dep: d, m: m, st: cfg.Stacks, edge: cfg.Edge}
+	s := &srv{d: d, dep: d, m: m, st: cfg.Stacks, edge: cfg.Edge, db: cfg.DB}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /v1/metrics", s.metrics)
@@ -62,6 +65,7 @@ func New(cfg Config, d Docker, m Metrics) http.Handler {
 	mux.HandleFunc("POST /v1/registries/check", s.checkRegistry)
 	s.stackRoutes(mux)
 	s.edgeRoutes(mux)
+	s.dbRoutes(mux)
 	return auth(cfg.Token, mux)
 }
 

@@ -30,7 +30,7 @@ describe('template: cache, headers, redirect, panel, aliases', () => {
   });
   it('the panel target routes /api to the API and everything else to the web app', () => {
     const c = renderSite({ ...base, target: { kind: 'panel' } });
-    expect(c).toContain('set $panel_api http://api:4000;'); expect(c).toContain('set $panel_web http://web:3000;'); expect(c).toMatch(/location \/api\/ \{\s+proxy_pass \$panel_api;/); expect(c).toMatch(/location \/ \{\s+proxy_pass \$panel_web;/);
+    expect(c).toContain('set $panel_api http://api:4000;'); expect(c).toContain('set $panel_web http://web:3000;'); expect(c).toMatch(/location \/api\/ \{\s+proxy_pass \$panel_api;/); expect(c).toContain('auth_request /_tool_auth;'); expect(c).toContain('tool-adminer-$tool_slug:8080'); expect(c).toMatch(/location \/ \{\s+proxy_pass \$panel_web;/);
   });
   it('alternative names share one server block; duplicates and bad names are refused', () => {
     expect(renderSite({ ...base, aliases: ['www.example.com', 'shop.example.com'] })).toContain('server_name blog.example.com www.example.com shop.example.com;');

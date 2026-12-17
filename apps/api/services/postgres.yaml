@@ -1,0 +1,22 @@
+id: postgres
+name: PostgreSQL
+category: relational
+description: The advanced open-source relational database.
+image: postgres
+versions: ["17", "16", "15", "14"]
+defaultVersion: "16"
+port: 5432
+rootUser: postgres
+database: true
+dataPath: /var/lib/postgresql/data
+env:
+  POSTGRES_PASSWORD: "${rootPassword}"
+  POSTGRES_DB: "${database}"
+healthcheck:
+  # a real query, not just "port open"
+  test: ["CMD-SHELL", "pg_isready -U postgres -d \"$POSTGRES_DB\" -q && psql -U postgres -d \"$POSTGRES_DB\" -tAc 'select 1' | grep -q 1"]
+  interval: 10
+  startPeriod: 20
+resources: { memoryMb: 512, minMemoryMb: 128 }
+connection: { template: "postgresql://${user}:${password}@${host}:${port}/${database}", envName: DATABASE_URL }
+capabilities: { users: sql, backup: logical }

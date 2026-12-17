@@ -87,6 +87,9 @@ function proxyBlock(t: SiteTarget, o: DomainOptions): string {
   if (t.kind === 'panel') {
     return [
       '  set $panel_api http://api:4000;', '  set $panel_web http://web:3000;',
+      // admin tools are checked against the panel session, exactly as on the default host
+      '  location = /_tool_auth { internal; proxy_pass $panel_api/api/tools/auth; proxy_pass_request_body off; proxy_set_header Content-Length ""; proxy_set_header Cookie $http_cookie; }',
+      '  location ~ ^/tools/adminer/(?<tool_slug>[a-z0-9-]+)/(?<tool_rest>.*)$ {', '    auth_request /_tool_auth;', '    set $adminer_upstream http://tool-adminer-$tool_slug:8080;', '    proxy_pass $adminer_upstream/$tool_rest$is_args$args;', '    proxy_set_header Host $host;', '  }',
       '  location /api/ {', '    proxy_pass $panel_api;', ...forwardHeaders(false), '    proxy_read_timeout 120s;', '    proxy_request_buffering off;', '  }',
       '  location / {', '    proxy_pass $panel_web;', ...forwardHeaders(ws), '  }',
     ].join('\n');

@@ -13,3 +13,4 @@ export const DNS_RESOLVER = Symbol('DNS_RESOLVER');
 export const PROXY_PROBE = Symbol('PROXY_PROBE');
 export const PDNS = Symbol('PDNS');
 export const DNS_QUERY = Symbol('DNS_QUERY');
+export const DB_REPO = Symbol('DB_REPO');

@@ -73,6 +73,7 @@ services:
       - nginx-certs:/etc/panel-nginx/certs
       - acme-webroot:/var/www/acme
       - nginx-logs:/var/log/nginx:ro
+      - backups:/var/lib/panel/backups
     # ACME_CA_CERTS: optional extra CA bundle for private/test ACME servers (e.g. Pebble)
     environment: { AGENT_TOKEN: "${AGENT_TOKEN:-dev-only-agent-token-change-me-0123456789}", AGENT_ADDR: "0.0.0.0:7788", LEGO_CA_CERTIFICATES: "${ACME_CA_CERTS:-}", PDNS_API_URL: "http://pdns:8081", PDNS_API_KEY: "${PDNS_API_KEY:-dev-only-pdns-api-key-change-me-0123456789}", ACME_DNS_RESOLVERS: "${ACME_DNS_RESOLVERS:-}" }
     networks: [panel]
@@ -123,9 +124,11 @@ services:
       - nginx-certs:/etc/nginx/panel-certs:ro
       - acme-webroot:/var/www/acme:ro
       - nginx-logs:/var/log/nginx
-    networks: [panel, apps]
+    networks: [panel, apps, tools]
     depends_on: { web: { condition: service_started }, api: { condition: service_healthy } }
 
 # Apps (and compose services that are exposed on a domain) join this network under a stable alias.
-networks: { panel: {}, apps: { name: panel-apps } }
-volumes: { pgdata: {}, redisdata: {}, nginx-sites: {}, nginx-certs: {}, acme-webroot: {}, nginx-logs: {} }
+# Admin tools (Adminer) join this network together with the proxy and nothing else.
+networks: { panel: {}, apps: { name: panel-apps }, tools: { name: panel-tools } }
+# The backups volume has a fixed name: the agent also mounts it into short-lived helper containers by that name.
+volumes: { pgdata: {}, redisdata: {}, nginx-sites: {}, nginx-certs: {}, acme-webroot: {}, nginx-logs: {}, backups: { name: panel-backups } }

@@ -9,6 +9,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/docker/docker/api/types/build"
 	"github.com/docker/docker/api/types/container"
@@ -26,8 +27,18 @@ const ManagedLabel = "panel.managed"
 var ErrNotManaged = errors.New("container is not managed by the panel")
 
 type PortMap struct {
-	Container int `json:"container"`
-	Host      int `json:"host"` // 0 = let Docker pick a free port
+	Container int    `json:"container"`
+	Host      int    `json:"host"` // 0 = let Docker pick a free port
+	Bind      string `json:"bind"` // "" or "0.0.0.0" = all interfaces, "127.0.0.1" = this machine only
+}
+
+// Healthcheck is run by Docker inside the container, so a service is only "healthy" when it really answers.
+type Healthcheck struct {
+	Test           []string `json:"test"` // ["CMD", ...] or ["CMD-SHELL", "..."]
+	IntervalSec    int      `json:"intervalSec"`
+	TimeoutSec     int      `json:"timeoutSec"`
+	Retries        int      `json:"retries"`
+	StartPeriodSec int      `json:"startPeriodSec"`
 }
 type VolumeMount struct {
 	Name   string `json:"name"`
@@ -48,6 +59,11 @@ type RunSpec struct {
 	Labels   map[string]string `json:"labels"`
 	Network  string            `json:"network"` // optional panel network to join (e.g. panel-apps)
 	Aliases  []string          `json:"aliases"`
+	// ExtraNetworks are additional panel networks (for example a database's private network) the container also joins.
+	ExtraNetworks []string     `json:"extraNetworks"`
+	Command       []string     `json:"command"` // optional argv replacing the image's default command (the entrypoint is never replaced)
+	Healthcheck   *Healthcheck `json:"healthcheck"`
+	Nofile        int          `json:"nofile"` // open-files limit; 0 = Docker's default
 }
 
 type BuildOpts struct {
@@ -65,6 +81,8 @@ type Deployer interface {
 	Run(ctx context.Context, s RunSpec) (*Detail, error)
 	Remove(ctx context.Context, id string) error
 	AttachNetwork(ctx context.Context, containerID, network, alias string) error
+	RemoveVolume(ctx context.Context, name string) error
+	RemoveNetwork(ctx context.Context, name string) error
 }
 
 func (s *RunSpec) Validate() error {
@@ -104,6 +122,43 @@ func (s *RunSpec) Validate() error {
 	for _, a := range s.Aliases {
 		if !ValidAlias(a) {
 			return errors.New("invalid network alias")
+		}
+	}
+	if len(s.ExtraNetworks) > 4 {
+		return errors.New("too many extra networks")
+	}
+	for _, n := range s.ExtraNetworks {
+		if !ValidNetwork(n) {
+			return errors.New("invalid extra network")
+		}
+	}
+	if len(s.Command) > 10 {
+		return errors.New("command is too long")
+	}
+	for _, c := range s.Command {
+		if len(c) > 800 || strings.ContainsRune(c, 0) {
+			return errors.New("invalid command argument")
+		}
+	}
+	if h := s.Healthcheck; h != nil {
+		if len(h.Test) < 2 || len(h.Test) > 8 || (h.Test[0] != "CMD" && h.Test[0] != "CMD-SHELL") {
+			return errors.New("healthcheck test must be CMD or CMD-SHELL with a command")
+		}
+		for _, t := range h.Test {
+			if len(t) > 800 || strings.ContainsRune(t, 0) {
+				return errors.New("invalid healthcheck argument")
+			}
+		}
+		if h.IntervalSec < 1 || h.IntervalSec > 300 || h.TimeoutSec < 1 || h.TimeoutSec > 120 || h.Retries < 1 || h.Retries > 50 || h.StartPeriodSec < 0 || h.StartPeriodSec > 600 {
+			return errors.New("healthcheck timings out of range")
+		}
+	}
+	if s.Nofile < 0 || s.Nofile > 1048576 {
+		return errors.New("invalid open-files limit")
+	}
+	for _, p := range s.Ports {
+		if p.Bind != "" && p.Bind != "0.0.0.0" && p.Bind != "127.0.0.1" {
+			return errors.New("port bind must be 0.0.0.0 or 127.0.0.1")
 		}
 	}
 	switch s.Restart {
@@ -236,7 +291,11 @@ func (e *Engine) Run(ctx context.Context, s RunSpec) (*Detail, error) {
 		if p.Host != 0 {
 			host = strconv.Itoa(p.Host)
 		}
-		bindings[np] = append(bindings[np], nat.PortBinding{HostIP: "0.0.0.0", HostPort: host})
+		bind := p.Bind
+		if bind == "" {
+			bind = "0.0.0.0"
+		}
+		bindings[np] = append(bindings[np], nat.PortBinding{HostIP: bind, HostPort: host})
 	}
 	mounts := []mount.Mount{}
 	for _, v := range s.Volumes {
@@ -252,6 +311,15 @@ func (e *Engine) Run(ctx context.Context, s RunSpec) (*Detail, error) {
 		SecurityOpt: []string{"no-new-privileges:true"},
 	}
 	cfg := &container.Config{Image: s.Image, Env: env, ExposedPorts: exposed, Labels: labels}
+	if len(s.Command) > 0 {
+		cfg.Cmd = s.Command
+	}
+	if h := s.Healthcheck; h != nil {
+		cfg.Healthcheck = &container.HealthConfig{Test: h.Test, Interval: time.Duration(h.IntervalSec) * time.Second, Timeout: time.Duration(h.TimeoutSec) * time.Second, Retries: h.Retries, StartPeriod: time.Duration(h.StartPeriodSec) * time.Second}
+	}
+	if s.Nofile > 0 {
+		hc.Resources.Ulimits = []*container.Ulimit{{Name: "nofile", Soft: int64(s.Nofile), Hard: int64(s.Nofile)}}
+	}
 	nc := &network.NetworkingConfig{}
 	if s.Network != "" {
 		if err := e.EnsureNetwork(ctx, s.Network); err != nil {
@@ -263,6 +331,15 @@ func (e *Engine) Run(ctx context.Context, s RunSpec) (*Detail, error) {
 	created, err := e.c.ContainerCreate(ctx, cfg, hc, nc, nil, s.Name)
 	if err != nil {
 		return nil, err
+	}
+	for _, n := range s.ExtraNetworks {
+		if err := e.EnsureNetwork(ctx, n); err == nil {
+			err = e.c.NetworkConnect(ctx, n, created.ID, &network.EndpointSettings{})
+		}
+		if err != nil {
+			_ = e.c.ContainerRemove(ctx, created.ID, container.RemoveOptions{Force: true})
+			return nil, err
+		}
 	}
 	if err := e.c.ContainerStart(ctx, created.ID, container.StartOptions{}); err != nil {
 		_ = e.c.ContainerRemove(ctx, created.ID, container.RemoveOptions{Force: true})

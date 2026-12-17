@@ -3,7 +3,9 @@ import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { AppModule } from '../src/app.module';
 import { ErrorFilter } from '../src/common/error.filter';
-import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY } from '../src/infra/tokens';
+import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO } from '../src/infra/tokens';
+import { MemoryDbRepo } from '../src/infra/db.repos';
+import { DatabasesService } from '../src/databases/databases.service';
 import { FakePdns } from './fake-pdns';
 import { MemoryDomainRepo } from '../src/infra/domain.repos';
 import { makeCert } from './certs';
@@ -35,14 +37,14 @@ export class FakeAgent {
   pulls: string[] = []; builds: { bytes?: number; git?: any; opts?: any }[] = []; runs: any[] = []; removed: string[] = [];
   pullResult: any = { ok: true }; buildResult: any = { ok: true, detected: 'static', port: 80 };
   nextState = { state: 'running', restartCount: 0 } as { state: string; restartCount: number; health?: string };
-  runError?: Error; gate?: Promise<void>; logText = 'line1\n';
+  runError?: Error; runErrorOnce?: Error; gate?: Promise<void>; logText = 'line1\n';
   pullAuths: any[] = [];
-  async pullImage(image: string, onLine: (l: string) => void, auth?: any) { this.guard(); this.pulls.push(image); this.pullAuths.push(auth); await this.gate; onLine('Pulling ' + image); return this.pullResult; }
+  async pullImage(image: string, onLine: (l: string) => void = () => undefined, auth?: any) { this.guard(); this.pulls.push(image); this.pullAuths.push(auth); await this.gate; onLine('Pulling ' + image); return this.pullResult; }
   async buildArchive(data: Uint8Array, opts: any, onLine: (l: string) => void) { this.guard(); this.builds.push({ bytes: data.length, opts }); await this.gate; onLine('Step 1/2'); return { ...this.buildResult, image: opts.tag }; }
   async buildGit(spec: any, onLine: (l: string) => void) { this.guard(); this.builds.push({ git: spec }); await this.gate; onLine('Cloning'); return { ...this.buildResult, image: spec.tag }; }
   async runContainer(spec: any) {
-    this.guard(); if (this.runError) throw this.runError;
-    this.runs.push(spec); this.state.set(spec.name, { ...this.nextState });
+    this.guard(); if (this.runErrorOnce) { const e = this.runErrorOnce; this.runErrorOnce = undefined; throw e; } if (this.runError) throw this.runError;
+    this.runs.push(spec); this.state.set(spec.name, { ...this.nextState, ...(spec.healthcheck ? { health: this.dbHealth } : {}) });
     return { id: 'id-' + spec.name, name: spec.name, image: spec.image, state: 'running', status: 'Up', created: 1, restartCount: 0, mounts: [], networks: [], ports: (spec.ports ?? []).map((p: any) => ({ private: p.container, public: p.host || 40000 + this.runs.length, type: 'tcp' })) };
   }
   // ---- nginx, certificates, networks ----
@@ -63,6 +65,31 @@ export class FakeAgent {
   }
   async revokeCert(req: any) { this.guard(); if (this.revokeError) throw new AgentRejectedError(this.revokeError); this.revoked.push(req); }
   async attachNetwork(container: string, network: string, alias: string) { this.guard(); this.attached.push(`${container}:${network}:${alias}`); }
+
+  // ---- databases ----
+  dbOps: { container: string; op: string; args: any }[] = []; dbOpError?: string; dbUsersInEngine = new Set<string>(); dbItems: Record<string, string[]> = {};
+  dbHealth: string = 'healthy'; backupKind: 'logical' | 'volume' = 'logical'; backupError?: string; restoreError?: string; backupGate?: Promise<void>; dbBackupN = 0;
+  backupFiles = new Set<string>(); dbRestores: { container: string; file: string }[] = []; removedVolumes: string[] = []; removedNetworks: string[] = []; infoError = false;
+  async dbOp(container: string, op: string, args: any = {}) {
+    this.guard(); this.dbOps.push({ container, op, args });
+    if (this.dbOpError && op !== 'info') throw new AgentRejectedError(this.dbOpError);
+    if (op === 'info') { if (this.infoError) throw new AgentRejectedError('no'); return { info: 'PostgreSQL 16.4 on x86_64' }; }
+    if (op === 'list-users') return { items: [...this.dbUsersInEngine] };
+    if (op === 'create-user') this.dbUsersInEngine.add(args.name);
+    if (op === 'drop-user') this.dbUsersInEngine.delete(args.name);
+    if (op === 'list-databases') return { items: this.dbItems[container] ?? [] };
+    return {};
+  }
+  async dbBackup(container: string) {
+    this.guard(); await this.backupGate; if (this.backupError) throw new AgentRejectedError(this.backupError);
+    const file = `${container}-20261217-10000${++this.dbBackupN}.${this.backupKind === 'logical' ? 'dump.gz' : 'volume.tar.gz'}`; this.backupFiles.add(file);
+    return { file, kind: this.backupKind, size: 1234 };
+  }
+  async dbRestore(container: string, file: string) { this.guard(); if (this.restoreError) throw new AgentRejectedError(this.restoreError); this.dbRestores.push({ container, file }); }
+  async backupResponse(file: string) { this.guard(); if (!this.backupFiles.has(file)) throw new AgentNotFoundError(); return new Response('gz-bytes', { headers: { 'content-length': '8' } }); }
+  async deleteBackup(file: string) { this.guard(); this.backupFiles.delete(file); }
+  async removeVolume(name: string) { this.guard(); this.removedVolumes.push(name); }
+  async removeNetwork(name: string) { this.guard(); this.removedNetworks.push(name); }
 
   // ---- registries & compose stacks ----
   checked: any[] = [];
@@ -94,6 +121,7 @@ export async function makeApp() {
   const metrics = new MemoryMetricsStore();
   const appRepo = new MemoryAppRepo();
   const domainRepo = new MemoryDomainRepo();
+  const dbRepo = new MemoryDbRepo();
   const pdns = new FakePdns();
   // what each DNS server answers, keyed "server|name|type"; unset means "no such record"
   const answers = new Map<string, string[] | Error>();
@@ -103,13 +131,14 @@ export async function makeApp() {
   const mod = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ENV).useValue(env).overrideProvider(KV).useValue(kv)
     .overrideProvider(USER_REPO).useValue(users).overrideProvider(ROLE_REPO).useValue(roles)
-    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).overrideProvider(DOMAIN_REPO).useValue(domainRepo).overrideProvider(DNS_RESOLVER).useValue(dns).overrideProvider(PDNS).useValue(pdns).overrideProvider(DNS_QUERY).useValue(dnsQuery).overrideProvider(PROXY_PROBE).useValue(probe.fn).compile();
+    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).overrideProvider(DOMAIN_REPO).useValue(domainRepo).overrideProvider(DB_REPO).useValue(dbRepo).overrideProvider(DNS_RESOLVER).useValue(dns).overrideProvider(PDNS).useValue(pdns).overrideProvider(DNS_QUERY).useValue(dnsQuery).overrideProvider(PROXY_PROBE).useValue(probe.fn).compile();
   const app = mod.createNestApplication<import('@nestjs/platform-express').NestExpressApplication>();
   app.setGlobalPrefix('api'); app.useBodyParser('json', { limit: '3mb' }); app.use(cookieParser()); app.useGlobalFilters(new ErrorFilter());
   await app.init();
+  const databases = app.get(DatabasesService); databases.opts = { attempts: 3, intervalMs: 1 };
   const deploy = app.get(DeployService); deploy.opts = { attempts: 3, intervalMs: 1, stableMs: 0, maxConcurrent: 2 };
   const secrets = new SecretService(env.MASTER_KEY);
   const seed = async (email: string, password: string, role: any) =>
     users.create({ email, passwordHash: await hashPassword(password), role, disabled: false, totpEnabled: false, totpSecretEnc: null, recoveryHashes: [] });
-  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy, domainRepo, dns, probe, pdns, answers };
+  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy, domainRepo, dns, probe, pdns, answers, dbRepo, databases };
 }

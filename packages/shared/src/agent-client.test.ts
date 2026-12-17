@@ -15,6 +15,11 @@ beforeAll(async () => {
     if (req.url === '/v1/nginx/logs?kind=access&tail=3&domain=a.example.com') return res.end('GET / 200\n');
     if (req.url === '/v1/acme/issue') { res.setHeader('content-type', 'application/json'); return res.end('{"fullchain":"F","privkey":"K","account":{"email":"a@b.co","keyPem":"P","registration":"{}"}}'); }
     if (req.url === '/v1/networks/attach') { res.statusCode = 204; return res.end(); }
+    if (req.url === '/v1/db/db-blog/op') { let b = ''; req.on('data', (c) => (b += c)); return req.on('end', () => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ items: [JSON.parse(b).op] })); }); }
+    if (req.url === '/v1/db/db-blog/backup') { res.setHeader('content-type', 'application/json'); return res.end('{"file":"db-blog-1.dump.gz","kind":"logical","size":123}'); }
+    if (req.url === '/v1/db/db-blog/restore') { res.statusCode = 204; return res.end(); }
+    if (req.url === '/v1/backups/db-blog-1.dump.gz') { if (req.method === 'DELETE') { res.statusCode = 204; return res.end(); } return res.end('gzbytes'); }
+    if (req.url === '/v1/volumes/panel-db-blog') { res.statusCode = 204; return res.end(); }
     if (req.url === '/v1/registries/check') { let b = ''; req.on('data', (c) => (b += c)); return req.on('end', () => { if (JSON.parse(b).password === 'bad') { res.statusCode = 400; return res.end('{"error":"registry login failed: unauthorized"}'); } res.end('{"ok":true}'); }); }
     if (req.url === '/v1/stacks/validate') { res.setHeader('content-type', 'application/json'); return res.end('{"ok":true,"errors":[],"services":[{"name":"web","image":"nginx","ports":[]}]}'); }
     if (req.url === '/v1/stacks/panel-blog/up') { res.write('Container started\n'); return res.end('\n@@RESULT {"ok":true}\n'); }
@@ -92,5 +97,19 @@ describe('AgentClient', () => {
     expect((await c.issueCert({ domains: ['a.example.com'], email: 'a@b.co', directoryUrl: 'https://x/dir' })).account.email).toBe('a@b.co');
     await expect(c.attachNetwork('app-x-1', 'panel-apps', 'app-x')).resolves.toBeUndefined();
     const n = seen.length; await expect(c.attachNetwork('a;b', 'panel-apps', 'x')).rejects.toThrow(/invalid/i); expect(seen.length).toBe(n);
+  });
+  it('runs catalogue operations, backups and restores, and streams downloads', async () => {
+    const c = new AgentClient(base, 't');
+    expect(await c.dbOp('db-blog', 'list-users')).toEqual({ items: ['list-users'] });
+    expect(await c.dbBackup('db-blog')).toEqual({ file: 'db-blog-1.dump.gz', kind: 'logical', size: 123 });
+    await expect(c.dbRestore('db-blog', 'db-blog-1.dump.gz')).resolves.toBeUndefined();
+    expect(await (await c.backupResponse('db-blog-1.dump.gz')).text()).toBe('gzbytes');
+    await expect(c.deleteBackup('db-blog-1.dump.gz')).resolves.toBeUndefined(); await expect(c.removeVolume('panel-db-blog')).resolves.toBeUndefined();
+  });
+  it('refuses unsafe container ids and backup names before any request', async () => {
+    const c = new AgentClient(base, 't'); const n = seen.length;
+    await expect(c.dbOp('a;b', 'info')).rejects.toThrow(/invalid/i); await expect(c.dbBackup('../x')).rejects.toThrow();
+    for (const f of ['../../etc/passwd', 'a/b', 'UPPER.gz', '', 'a..b.gz']) { await expect(c.backupResponse(f)).rejects.toThrow(/invalid/i); await expect(c.dbRestore('db-blog', f)).rejects.toThrow(/invalid/i); await expect(c.deleteBackup(f)).rejects.toThrow(/invalid/i); }
+    expect(seen.length).toBe(n);
   });
 });

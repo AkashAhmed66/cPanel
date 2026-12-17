@@ -16,7 +16,7 @@ export const NAV: NavGroup[] = [
     { label: 'Containers', href: '/docker/containers', perm: 'docker:view' },
     { label: 'Images', href: '/docker/images', perm: 'docker:view', soon: true },
     { label: 'Volumes', href: '/docker/volumes', perm: 'docker:view', soon: true },
-    { label: 'Databases', href: '/databases', perm: 'databases:view', soon: true } ] },
+    { label: 'Databases', href: '/databases', perm: 'databases:view' } ] },
   { title: 'DOMAINS & NETWORK', items: [
     { label: 'Domains', href: '/domains', perm: 'domains:view' },
     { label: 'DNS Management', href: '/dns', perm: 'domains:view' },

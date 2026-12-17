@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Panel installer v0 (all-container). Run as root on Ubuntu/Debian x86-64 from a checkout of the repo.
-# Env: ADMIN_EMAIL (default admin@localhost.localdomain), PANEL_HTTP_PORT (default 80), PANEL_DNS_PORT (default 53), PANEL_FIX_RESOLVED=1
+# Env: ADMIN_EMAIL (default admin@localhost.localdomain), PANEL_HTTP_PORT (default 80), PANEL_DNS_PORT (default 53), PANEL_FIX_RESOLVED=1, PANEL_FIX_SYSCTL=1
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -26,6 +26,18 @@ if ss -lntu "( sport = :$DNS_PORT )" 2>/dev/null | grep -q .; then
       die "port 53 is used by systemd-resolved. Re-run with PANEL_FIX_RESOLVED=1 to disable its stub listener (the server keeps resolving names), or choose another port with PANEL_DNS_PORT=<port> (then public DNS delegation will not work)."
     fi
   else die "port $DNS_PORT is already in use; free it or set PANEL_DNS_PORT"; fi
+fi
+
+# Elasticsearch/OpenSearch need vm.max_map_count >= 262144 on the host. Only a warning: the other engines do not care.
+MAP_COUNT="$(sysctl -n vm.max_map_count 2>/dev/null || echo 0)"
+if [ "$MAP_COUNT" -lt 262144 ]; then
+  if [ "${PANEL_FIX_SYSCTL:-}" = 1 ]; then
+    echo "Raising vm.max_map_count to 262144 (needed by Elasticsearch/OpenSearch)"
+    sysctl -w vm.max_map_count=262144 >/dev/null && printf 'vm.max_map_count=262144\n' > /etc/sysctl.d/99-panel.conf
+  else
+    echo "NOTE: vm.max_map_count is $MAP_COUNT. Elasticsearch/OpenSearch databases will not start until it is 262144 or more."
+    echo "      Re-run with PANEL_FIX_SYSCTL=1 to set it now and persist it."
+  fi
 fi
 
 ./deploy/gen-env.sh .env

@@ -92,6 +92,7 @@ model Application {
   envVars             EnvVar[]
   deployments         Deployment[]
   domains             Domain[]
+  dbLinks             DbLink[]
   @@index([projectId])
 }
 
@@ -183,4 +184,71 @@ model NginxVersion {
   error     String?
   actorId   String?
   createdAt DateTime @default(now())
+}
+
+model DbInstance {
+  id              String     @id @default(uuid())
+  name            String
+  slug            String     @unique
+  engine          String
+  version         String
+  status          String     @default("creating") // creating | running | stopped | failed | updating | restoring
+  containerName   String
+  networkName     String
+  volumeName      String
+  rootUser        String
+  rootPasswordEnc String
+  database        String?
+  memoryMb        Int
+  cpus            Float?
+  externalEnabled Boolean    @default(false)
+  externalPort    Int?
+  adminerEnabled  Boolean    @default(false)
+  lastError       String?
+  log             String     @default("")
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  users           DbUser[]
+  backups         DbBackup[]
+  links           DbLink[]
+}
+
+model DbUser {
+  id          String     @id @default(uuid())
+  instanceId  String
+  instance    DbInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  name        String
+  passwordEnc String
+  privilege   String // readwrite | readonly
+  database    String
+  appId       String?
+  createdAt   DateTime   @default(now())
+  @@unique([instanceId, name])
+}
+
+model DbBackup {
+  id         String     @id @default(uuid())
+  instanceId String
+  instance   DbInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  file       String?
+  kind       String? // logical | volume
+  sizeBytes  BigInt?
+  status     String     @default("running") // running | ready | failed
+  error      String?
+  note       String     @default("")
+  actorId    String?
+  createdAt  DateTime   @default(now())
+  @@index([instanceId, createdAt])
+}
+
+model DbLink {
+  id         String      @id @default(uuid())
+  instanceId String
+  instance   DbInstance  @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+  appId      String
+  app        Application @relation(fields: [appId], references: [id], onDelete: Cascade)
+  envName    String
+  userName   String?
+  createdAt  DateTime    @default(now())
+  @@unique([instanceId, appId])
 }
