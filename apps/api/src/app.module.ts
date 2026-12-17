@@ -1,4 +1,24 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { AuditService } from './audit/audit.service';
+import { AuthController } from './auth/auth.controller';
+import { AuthGuard } from './auth/auth.guard';
+import { AuthService } from './auth/auth.service';
+import { RateLimiter } from './auth/rate-limit.service';
+import { SessionStore } from './auth/session.store';
+import { TotpService } from './auth/totp.service';
 import { HealthController } from './health.controller';
-@Module({ controllers: [HealthController] })
+import { InfraModule } from './infra/infra.module';
+import { PermissionsGuard } from './rbac/permissions.guard';
+import { UsersController } from './users/users.controller';
+import { UsersService } from './users/users.service';
+import { Public } from './rbac/decorators';
+
+@Module({
+  imports: [InfraModule],
+  controllers: [HealthController, AuthController, UsersController],
+  providers: [AuditService, SessionStore, RateLimiter, TotpService, AuthService, UsersService,
+    { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionsGuard }],
+})
 export class AppModule {}
+void Public;

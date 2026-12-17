@@ -17,3 +17,10 @@ describe('permission catalog', () => {
     expect([...ROLES].sort()).toEqual(['administrator','database_admin','developer','email_admin','super_admin','viewer']);
   });
 });
+
+describe('viewer sensitivity', () => {
+  it('viewer cannot list users or read audit logs', () => {
+    expect(ROLE_DEFAULTS.viewer).not.toContain('users:view');
+    expect(ROLE_DEFAULTS.viewer).not.toContain('audit:view');
+  });
+});

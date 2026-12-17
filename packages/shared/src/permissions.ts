@@ -12,7 +12,8 @@ export type Permission = (typeof PERMISSIONS)[number];
 export const ROLES = ['super_admin', 'administrator', 'developer', 'database_admin', 'email_admin', 'viewer'] as const;
 export type RoleName = (typeof ROLES)[number];
 
-const views = PERMISSIONS.filter((p) => p.endsWith(':view'));
+const SENSITIVE_VIEWS = ['users:view', 'audit:view'];
+const views = PERMISSIONS.filter((p) => p.endsWith(':view') && !SENSITIVE_VIEWS.includes(p));
 
 export const ROLE_DEFAULTS: Record<RoleName, readonly Permission[]> = {
   super_admin: PERMISSIONS,
