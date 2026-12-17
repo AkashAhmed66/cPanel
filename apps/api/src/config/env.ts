@@ -17,6 +17,11 @@ const schema = z.object({
   PANEL_PUBLIC_IP: blank(z.string().max(64)),
   PDNS_API_URL: blank(z.string().url()),
   PDNS_API_KEY: blank(z.string().min(16)),
+  // Phase 5 (mail). MAIL_PORT_OFFSET shifts the published mail ports (e.g. 10000 → 10025) for machines where 25/993 are taken.
+  MAIL_SERVER_URL: z.string().url().default('http://mail-server:8080'),
+  MAIL_PORT_OFFSET: z.coerce.number().int().min(0).max(60000).default(0),
+  MAIL_IMAGE: z.string().default('stalwartlabs/stalwart:v1.3.1'),
+  WEBMAIL_IMAGE: z.string().default('roundcube/roundcubemail:1.6.11-apache'),
   NGINX_INTERNAL_URL: z.string().url().default('http://nginx:80'),
 });
 export type Env = z.infer<typeof schema>;

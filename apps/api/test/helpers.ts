@@ -3,8 +3,11 @@ import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { AppModule } from '../src/app.module';
 import { ErrorFilter } from '../src/common/error.filter';
-import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO } from '../src/infra/tokens';
+import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO, MAIL_REPO, MAIL_PROVIDER, MAIL_PROBES } from '../src/infra/tokens';
 import { MemoryDbRepo } from '../src/infra/db.repos';
+import { MemoryMailRepo } from '../src/infra/mail.repos';
+import { MailService } from '../src/mail/mail.service';
+import { FakeMailServer, FakeProbes, fakeFactory } from './fake-mail';
 import { DatabasesService } from '../src/databases/databases.service';
 import { FakePdns } from './fake-pdns';
 import { MemoryDomainRepo } from '../src/infra/domain.repos';
@@ -122,6 +125,7 @@ export async function makeApp() {
   const appRepo = new MemoryAppRepo();
   const domainRepo = new MemoryDomainRepo();
   const dbRepo = new MemoryDbRepo();
+  const mailRepo = new MemoryMailRepo(); const mailServer = new FakeMailServer(); const mailProbes = new FakeProbes();
   const pdns = new FakePdns();
   // what each DNS server answers, keyed "server|name|type"; unset means "no such record"
   const answers = new Map<string, string[] | Error>();
@@ -131,14 +135,15 @@ export async function makeApp() {
   const mod = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ENV).useValue(env).overrideProvider(KV).useValue(kv)
     .overrideProvider(USER_REPO).useValue(users).overrideProvider(ROLE_REPO).useValue(roles)
-    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).overrideProvider(DOMAIN_REPO).useValue(domainRepo).overrideProvider(DB_REPO).useValue(dbRepo).overrideProvider(DNS_RESOLVER).useValue(dns).overrideProvider(PDNS).useValue(pdns).overrideProvider(DNS_QUERY).useValue(dnsQuery).overrideProvider(PROXY_PROBE).useValue(probe.fn).compile();
+    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).overrideProvider(DOMAIN_REPO).useValue(domainRepo).overrideProvider(DB_REPO).useValue(dbRepo).overrideProvider(MAIL_REPO).useValue(mailRepo).overrideProvider(MAIL_PROVIDER).useValue(fakeFactory(mailServer)).overrideProvider(MAIL_PROBES).useValue(mailProbes).overrideProvider(DNS_RESOLVER).useValue(dns).overrideProvider(PDNS).useValue(pdns).overrideProvider(DNS_QUERY).useValue(dnsQuery).overrideProvider(PROXY_PROBE).useValue(probe.fn).compile();
   const app = mod.createNestApplication<import('@nestjs/platform-express').NestExpressApplication>();
   app.setGlobalPrefix('api'); app.useBodyParser('json', { limit: '3mb' }); app.use(cookieParser()); app.useGlobalFilters(new ErrorFilter());
   await app.init();
   const databases = app.get(DatabasesService); databases.opts = { attempts: 3, intervalMs: 1 };
+  const mail = app.get(MailService); mail.opts = { attempts: 4, intervalMs: 1 };
   const deploy = app.get(DeployService); deploy.opts = { attempts: 3, intervalMs: 1, stableMs: 0, maxConcurrent: 2 };
   const secrets = new SecretService(env.MASTER_KEY);
   const seed = async (email: string, password: string, role: any) =>
     users.create({ email, passwordHash: await hashPassword(password), role, disabled: false, totpEnabled: false, totpSecretEnc: null, recoveryHashes: [] });
-  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy, domainRepo, dns, probe, pdns, answers, dbRepo, databases };
+  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy, domainRepo, dns, probe, pdns, answers, dbRepo, databases, mail, mailRepo, mailServer, mailProbes };
 }

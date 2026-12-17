@@ -12,7 +12,7 @@ export interface DomainRecord {
   id: string; name: string; status: DomainStatus; verifyToken: string; verifiedAt: Date | null;
   appId: string | null; forceHttps: boolean; options: DomainOptions;
   customSnippet: string | null; customApproved: boolean; certificateId: string | null; createdAt: Date;
-  aliases: string[]; isPanel: boolean;
+  aliases: string[]; isPanel: boolean; isWebmail: boolean;
 }
 export interface CertRecord {
   id: string; domain: string; names: string[]; kind: CertKind; method: 'http-01' | 'dns-01'; fullchain: string; privkeyEnc: string;

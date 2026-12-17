@@ -38,7 +38,7 @@ export class DomainsService {
     const cert = d.certificateId ? await this.repo.getCert(d.certificateId) : null;
     return {
       id: d.id, name: d.name, status: d.status, appId: d.appId, appName: app?.name ?? null, appPort: app?.port ?? null,
-      aliases: d.aliases, isPanel: d.isPanel, hostedZone: zones ? this.zoneOf(d.name, zones) : await this.dnsServer.hostedZoneFor(d.name),
+      aliases: d.aliases, isPanel: d.isPanel, isWebmail: d.isWebmail, hostedZone: zones ? this.zoneOf(d.name, zones) : await this.dnsServer.hostedZoneFor(d.name),
       forceHttps: d.forceHttps, options: d.options, hasSnippet: !!d.customSnippet, snippetApproved: d.customApproved, createdAt: d.createdAt, local: isLocalDomain(d.name),
       certificate: cert ? { id: cert.id, kind: cert.kind, method: cert.method, names: cert.names, issuer: cert.issuer, notAfter: cert.notAfter, daysLeft: this.daysLeft(cert), status: cert.status, autoRenew: cert.autoRenew } : null,
       verification: d.status === 'pending' ? { type: 'TXT', name: `${CHALLENGE_PREFIX}.${d.name}`, value: `panel-verify=${d.verifyToken}` } : null,

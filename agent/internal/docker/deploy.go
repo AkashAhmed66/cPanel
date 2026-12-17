@@ -85,6 +85,10 @@ type Deployer interface {
 	RemoveNetwork(ctx context.Context, name string) error
 }
 
+// MailHostPorts are the only privileged host ports a container may publish, and only when it carries the
+// panel.service=mail label: the standard mail protocol ports (SMTP, submission, IMAP, POP3, ManageSieve).
+var MailHostPorts = map[int]bool{25: true, 110: true, 143: true, 465: true, 587: true, 993: true, 995: true, 4190: true}
+
 func (s *RunSpec) Validate() error {
 	if err := validate.ContainerRef(s.Name); err != nil {
 		return err
@@ -101,7 +105,10 @@ func (s *RunSpec) Validate() error {
 		return errors.New("too many ports or volumes")
 	}
 	for _, p := range s.Ports {
-		if p.Container < 1 || p.Container > 65535 || (p.Host != 0 && (p.Host < 1024 || p.Host > 65535)) {
+		if p.Container < 1 || p.Container > 65535 {
+			return errors.New("invalid port mapping (host ports must be 1024-65535)")
+		}
+		if p.Host != 0 && (p.Host < 1024 || p.Host > 65535) && !(s.Labels["panel.service"] == "mail" && MailHostPorts[p.Host]) {
 			return errors.New("invalid port mapping (host ports must be 1024-65535)")
 		}
 	}

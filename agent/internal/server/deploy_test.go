@@ -128,3 +128,22 @@ func TestBuildGitValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestMailPortsOnlyForMailLabel(t *testing.T) {
+	f := &fakeDocker{}
+	h := newSrv(f)
+	for _, b := range []string{
+		`{"name":"m1","image":"stalwartlabs/stalwart:v1","ports":[{"container":25,"host":25}]}`,
+		`{"name":"m1","image":"stalwartlabs/stalwart:v1","labels":{"panel.service":"web"},"ports":[{"container":25,"host":25}]}`,
+		`{"name":"m1","image":"stalwartlabs/stalwart:v1","labels":{"panel.service":"mail"},"ports":[{"container":22,"host":22}]}`,
+		`{"name":"m1","image":"stalwartlabs/stalwart:v1","labels":{"panel.service":"mail"},"ports":[{"container":80,"host":80}]}`,
+	} {
+		if w := call(h, "POST", "/v1/containers", b); w.Code != 400 {
+			t.Errorf("%s -> %d", b, w.Code)
+		}
+	}
+	ok := `{"name":"m1","image":"stalwartlabs/stalwart:v1","labels":{"panel.service":"mail"},"ports":[{"container":25,"host":25},{"container":993,"host":993}]}`
+	if w := call(h, "POST", "/v1/containers", ok); w.Code != 201 {
+		t.Fatalf("mail ports = %d %s", w.Code, w.Body.String())
+	}
+}

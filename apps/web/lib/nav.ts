@@ -23,8 +23,11 @@ export const NAV: NavGroup[] = [
     { label: 'SSL Certificates', href: '/ssl', perm: 'domains:view' },
     { label: 'NGINX', href: '/nginx', perm: 'domains:view' } ] },
   { title: 'EMAIL', items: [
-    { label: 'Mailboxes', href: '/mail/mailboxes', perm: 'mail:view', soon: true },
-    { label: 'Webmail', href: '/mail/webmail', perm: 'mail:view', soon: true } ] },
+    { label: 'Mail Server', href: '/mail', perm: 'mail:view' },
+    { label: 'Mail Domains', href: '/mail/domains', perm: 'mail:view' },
+    { label: 'Mailboxes', href: '/mail/mailboxes', perm: 'mail:view' },
+    { label: 'Forwarders', href: '/mail/forwarders', perm: 'mail:view' },
+    { label: 'Mail Queue', href: '/mail/queue', perm: 'mail:view' } ] },
   { title: 'SETTINGS', items: [
     { label: 'Users & Permissions', href: '/settings/users', perm: 'users:view' },
     { label: 'Container Registries', href: '/settings/registries', perm: 'settings:manage' } ] },

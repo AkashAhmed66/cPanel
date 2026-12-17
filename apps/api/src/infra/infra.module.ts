@@ -8,11 +8,14 @@ import { promises as dns } from 'node:dns';
 import { PrismaAppRepo } from './apps.repos';
 import { PrismaDomainRepo } from './domain.repos';
 import { PrismaDbRepo } from './db.repos';
+import { PrismaMailRepo } from './mail.repos';
+import { StalwartProvider } from '../mail/stalwart.provider';
+import { makeMailProbes } from '../mail/probes';
 import { DisabledPdns, PdnsClient } from '../dns/pdns.client';
 import { makeDnsQuery } from '../dns/dns.query';
 import { RedisKv } from './kv';
 import { PrismaAuditStore, PrismaRoleRepo, PrismaUserRepo } from './prisma.repos';
-import { AGENT, APP_REPO, AUDIT_STORE, DB_REPO, DNS_QUERY, DNS_RESOLVER, DOMAIN_REPO, PDNS, PROXY_PROBE, ENV, KV, METRICS_STORE, PRISMA, ROLE_REPO, SECRETS, USER_REPO } from './tokens';
+import { AGENT, APP_REPO, AUDIT_STORE, DB_REPO, MAIL_PROBES, MAIL_PROVIDER, MAIL_REPO, DNS_QUERY, DNS_RESOLVER, DOMAIN_REPO, PDNS, PROXY_PROBE, ENV, KV, METRICS_STORE, PRISMA, ROLE_REPO, SECRETS, USER_REPO } from './tokens';
 
 // Production wiring. Tests override these tokens with in-memory fakes (test/helpers.ts).
 @Global()
@@ -28,6 +31,9 @@ import { AGENT, APP_REPO, AUDIT_STORE, DB_REPO, DNS_QUERY, DNS_RESOLVER, DOMAIN_
     { provide: ROLE_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaRoleRepo(db) },
     { provide: APP_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaAppRepo(db) },
     { provide: DB_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaDbRepo(db) },
+    { provide: MAIL_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaMailRepo(db) },
+    { provide: MAIL_PROVIDER, useValue: (url: string, user: string, secret: string) => new StalwartProvider(url, user, secret) },
+    { provide: MAIL_PROBES, useFactory: () => makeMailProbes() },
     { provide: DOMAIN_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaDomainRepo(db) },
     { provide: PDNS, inject: [ENV], useFactory: (e: Env) => (e.PDNS_API_URL && e.PDNS_API_KEY ? new PdnsClient(e.PDNS_API_URL, e.PDNS_API_KEY) : new DisabledPdns()) },
     { provide: DNS_QUERY, inject: [ENV], useFactory: (e: Env) => makeDnsQuery(e.PDNS_API_URL ? new URL(e.PDNS_API_URL).hostname : null) },
@@ -42,6 +48,6 @@ import { AGENT, APP_REPO, AUDIT_STORE, DB_REPO, DNS_QUERY, DNS_RESOLVER, DOMAIN_
     },
     { provide: AUDIT_STORE, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaAuditStore(db) },
   ],
-  exports: [ENV, PRISMA, KV, SECRETS, AGENT, METRICS_STORE, USER_REPO, ROLE_REPO, AUDIT_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO],
+  exports: [ENV, PRISMA, KV, SECRETS, AGENT, METRICS_STORE, USER_REPO, ROLE_REPO, AUDIT_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO, MAIL_REPO, MAIL_PROVIDER, MAIL_PROBES],
 })
 export class InfraModule {}

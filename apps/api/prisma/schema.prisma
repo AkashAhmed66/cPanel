@@ -150,6 +150,7 @@ model Domain {
   customApproved Boolean      @default(false)
   aliases        String[]     @default([])
   isPanel        Boolean      @default(false)
+  isWebmail      Boolean      @default(false)
   certificateId  String?
   createdAt      DateTime     @default(now())
   @@index([appId])
@@ -251,4 +252,31 @@ model DbLink {
   userName   String?
   createdAt  DateTime    @default(now())
   @@unique([instanceId, appId])
+}
+
+model MailServer {
+  id                String   @id @default("main")
+  status            String   @default("installing") // installing | running | stopped | failed
+  version           String
+  hostname          String
+  containerName     String
+  volumeEtc         String
+  volumeData        String
+  adminUser         String?
+  adminSecretEnc    String?
+  bootstrapSecretEnc String
+  webmailEnabled    Boolean  @default(false)
+  webmailContainer  String?
+  lastError         String?
+  log               String   @default("")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model MailDomain {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  providerId   String
+  dnsPublished Boolean  @default(false)
+  createdAt    DateTime @default(now())
 }

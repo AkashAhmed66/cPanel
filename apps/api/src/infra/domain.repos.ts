@@ -38,7 +38,7 @@ export class MemoryDomainRepo implements DomainRepo {
   async listDomains() { return [...this.domains.values()].reverse(); }
   async getDomain(id: string) { return this.domains.get(id) ?? null; }
   async findDomainByName(name: string) { return [...this.domains.values()].find((d) => d.name === name) ?? null; }
-  async createDomain(d: any) { const r: DomainRecord = { id: randomUUID(), name: d.name, status: d.status, verifyToken: d.verifyToken, verifiedAt: d.status === 'verified' ? new Date() : null, appId: null, forceHttps: true, options: {}, customSnippet: null, customApproved: false, certificateId: null, createdAt: new Date(), aliases: [], isPanel: false }; this.domains.set(r.id, r); return r; }
+  async createDomain(d: any) { const r: DomainRecord = { id: randomUUID(), name: d.name, status: d.status, verifyToken: d.verifyToken, verifiedAt: d.status === 'verified' ? new Date() : null, appId: null, forceHttps: true, options: {}, customSnippet: null, customApproved: false, certificateId: null, createdAt: new Date(), aliases: [], isPanel: false, isWebmail: false }; this.domains.set(r.id, r); return r; }
   async updateDomain(id: string, patch: any) { const r = { ...this.domains.get(id)!, ...patch }; this.domains.set(id, r); return r; }
   async deleteDomain(id: string) { this.domains.delete(id); }
   async clearAppDomains(appId: string) { for (const [k, d] of this.domains) if (d.appId === appId) this.domains.set(k, { ...d, appId: null }); }

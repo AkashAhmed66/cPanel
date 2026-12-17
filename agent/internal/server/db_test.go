@@ -117,12 +117,17 @@ func TestVolumeAndNetworkRemovalAreRestrictedToDatabaseResources(t *testing.T) {
 	if w := call(h, "DELETE", "/v1/networks/panel-db-blog", ""); w.Code != 204 {
 		t.Errorf("db network %d", w.Code)
 	}
-	for _, p := range []string{"/v1/volumes/cpanel_pgdata", "/v1/volumes/panel-backups", "/v1/volumes/panel-compose-demo_html", "/v1/networks/panel-apps", "/v1/networks/bridge", "/v1/networks/cpanel_panel"} {
+	for _, v := range []string{"panel-mail-etc", "panel-mail-data", "panel-webmail-db"} {
+		if w := call(h, "DELETE", "/v1/volumes/"+v, ""); w.Code != 204 {
+			t.Errorf("mail volume %s = %d", v, w.Code)
+		}
+	}
+	for _, p := range []string{"/v1/volumes/panel-mail", "/v1/volumes/panel-mail-etc2", "/v1/volumes/mail-data", "/v1/volumes/cpanel_pgdata", "/v1/volumes/panel-backups", "/v1/volumes/panel-compose-demo_html", "/v1/networks/panel-apps", "/v1/networks/bridge", "/v1/networks/cpanel_panel"} {
 		if w := call(h, "DELETE", p, ""); w.Code != 400 {
 			t.Errorf("%s = %d (the panel's own data must never be removable)", p, w.Code)
 		}
 	}
-	if len(f.actions) != 2 {
+	if len(f.actions) != 5 {
 		t.Errorf("actions %v", f.actions)
 	}
 }

@@ -17,6 +17,10 @@ x-env: &env
   ACME_STAGING: ${ACME_STAGING:-}
   ACME_EMAIL: ${ACME_EMAIL:-}
   PANEL_PUBLIC_IP: ${PANEL_PUBLIC_IP:-}
+  # Mail: shifts the published mail ports (e.g. 10000 -> SMTP on 10025) when 25/465/993/995 are taken or blocked on the host
+  MAIL_PORT_OFFSET: ${MAIL_PORT_OFFSET:-0}
+  MAIL_IMAGE: ${MAIL_IMAGE:-stalwartlabs/stalwart:v1.3.1}
+  WEBMAIL_IMAGE: ${WEBMAIL_IMAGE:-roundcube/roundcubemail:1.6.11-apache}
 
 x-app: &app
   build: { context: ., dockerfile: deploy/Dockerfile.node }
@@ -95,6 +99,7 @@ services:
     depends_on: { migrate: { condition: service_completed_successfully } }
   api:
     <<: *app
+    networks: [panel, mail] # the mail server (started on demand by the agent) is reached by name on this network
     command: ["pnpm", "--filter", "@panel/api", "start"]
     depends_on:
       bootstrap: { condition: service_completed_successfully }
@@ -129,6 +134,7 @@ services:
 
 # Apps (and compose services that are exposed on a domain) join this network under a stable alias.
 # Admin tools (Adminer) join this network together with the proxy and nothing else.
-networks: { panel: {}, apps: { name: panel-apps }, tools: { name: panel-tools } }
+# The mail server and webmail talk over panel-mail; only the API (management) and webmail (IMAP/SMTP) join it.
+networks: { panel: {}, apps: { name: panel-apps }, tools: { name: panel-tools }, mail: { name: panel-mail } }
 # The backups volume has a fixed name: the agent also mounts it into short-lived helper containers by that name.
 volumes: { pgdata: {}, redisdata: {}, nginx-sites: {}, nginx-certs: {}, acme-webroot: {}, nginx-logs: {}, backups: { name: panel-backups } }

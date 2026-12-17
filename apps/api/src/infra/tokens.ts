@@ -14,3 +14,6 @@ export const PROXY_PROBE = Symbol('PROXY_PROBE');
 export const PDNS = Symbol('PDNS');
 export const DNS_QUERY = Symbol('DNS_QUERY');
 export const DB_REPO = Symbol('DB_REPO');
+export const MAIL_REPO = Symbol('MAIL_REPO');
+export const MAIL_PROVIDER = Symbol('MAIL_PROVIDER');
+export const MAIL_PROBES = Symbol('MAIL_PROBES');

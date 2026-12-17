@@ -9,6 +9,8 @@ import type { DomainRepo, NginxVersionRecord } from './types';
 
 export const APPS_NETWORK = 'panel-apps';
 export const appAlias = (slug: string) => `app-${slug}`;
+/** The webmail container's alias on the shared apps network. */
+export const WEBMAIL_ALIAS = 'mail-webmail';
 
 @Injectable()
 export class NginxService {
@@ -24,6 +26,7 @@ export class NginxService {
       let target: SiteTarget | null = null;
       if (d.options.redirectTo) target = { kind: 'redirect', url: d.options.redirectTo, code: d.options.redirectCode ?? 301 };
       else if (d.isPanel) target = { kind: 'panel' };
+      else if (d.isWebmail) target = { kind: 'app', alias: WEBMAIL_ALIAS, port: 80 };
       else if (d.appId) {
         const app = await this.apps.getApp(d.appId);
         if (app?.port) target = { kind: 'app', alias: appAlias(app.slug), port: app.port }; // a port is required to know where to proxy

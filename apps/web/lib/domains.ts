@@ -1,6 +1,6 @@
 export interface DomainView {
   id: string; name: string; status: 'pending' | 'verified'; appId: string | null; appName: string | null; appPort: number | null;
-  aliases: string[]; isPanel: boolean; hostedZone: string | null;
+  aliases: string[]; isPanel: boolean; isWebmail?: boolean; hostedZone: string | null;
   forceHttps: boolean; options: { websocket?: boolean; gzip?: boolean; hsts?: boolean; rateLimit?: boolean; clientMaxBodyMb?: number; cacheStatic?: boolean; headers?: { name: string; value: string }[]; redirectTo?: string; redirectCode?: 301 | 302 };
   hasSnippet: boolean; snippetApproved: boolean; createdAt: string; local: boolean;
   certificate: { id: string; kind: 'acme' | 'selfsigned' | 'custom'; method: 'http-01' | 'dns-01'; names: string[]; issuer: string; notAfter: string; daysLeft: number; status: string; autoRenew: boolean } | null;

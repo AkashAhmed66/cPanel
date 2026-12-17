@@ -29,7 +29,11 @@ var (
 	fileRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,150}$`)
 )
 
-func ValidDBVolume(s string) bool { return dbVolumeRe.MatchString(s) }
+// mailVolumes are the only non-database volumes the agent will remove: the mail server's configuration and data, and webmail's
+// small database. Exact names, so no other volume (the panel's own, an application's) can ever match.
+var mailVolumes = map[string]bool{"panel-mail-etc": true, "panel-mail-data": true, "panel-webmail-db": true}
+
+func ValidDBVolume(s string) bool { return dbVolumeRe.MatchString(s) || mailVolumes[s] }
 
 // ValidDBNetwork is the only kind of network the agent will ever remove: a database's private network.
 func ValidDBNetwork(s string) bool {
