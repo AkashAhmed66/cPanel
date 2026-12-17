@@ -1,0 +1,145 @@
+# Tasks: Hosting Control Panel
+
+Format: `T### [P] [Area] description` — `[P]` = parallelizable with neighbours. Each phase ends with an **Exit gate**. Nothing here is started.
+
+## Phase 0 — Setup
+- T001 Confirm decisions D1–D9 (spec.md) and record as ADRs in `docs/adr/`
+- T002 Init monorepo: pnpm workspaces, `apps/{web,api,worker}`, `packages/shared`, Go module `agent/`
+- T003 [P] TypeScript, ESLint, Prettier, commit hooks config
+- T004 [P] CI pipeline (lint, unit tests, Go test, build images)
+- T005 [P] Dev `docker-compose.dev.yml` (postgres, redis) + Makefile/scripts for Windows/WSL
+- T006 [P] Project docs skeleton (architecture, security model, contributing)
+
+## Phase 1 — Foundation
+### Data & backend
+- T010 Postgres schema v1 + migrations: users, roles, permissions, sessions, audit_logs, system_settings, api_tokens
+- T011 NestJS bootstrap: config, structured logging w/ secret redaction, global error filter, OpenAPI
+- T012 Auth: Argon2id login/logout, server sessions (Redis), session expiry, login rate limiting
+- T013 Password reset + change flows (email via SMTP setting)
+- T014 TOTP 2FA + recovery codes
+- T015 Login history + audit log service (redacting)
+- T016 RBAC: permission catalog, role CRUD, guards, seed 6 default roles
+- T017 Users CRUD + admin bootstrap
+- T018 Secret store (envelope encryption, master key loader, rotation hook)
+- T019 [P] BullMQ setup, worker app, scheduler skeleton
+### Host agent
+- T020 Agent skeleton (Go): systemd unit, config, structured logs
+- T021 Agent transport + auth (mTLS/unix socket), op allowlist, request validation
+- T022 Agent: Docker ops (containers list/inspect/start/stop/restart/logs stream/stats)
+- T023 Agent: host metrics (CPU, RAM, disk, I/O, net, load, uptime, processes, ports)
+- T024 Shared agent client in `packages/shared` + API integration + health endpoint
+- T025 Agent integration tests against real Docker
+### Frontend
+- T030 Next.js app shell: Tailwind, shadcn/ui, theme (dark/light), sidebar (permission-aware), breadcrumbs, command palette/shortcuts
+- T031 Login, 2FA, reset, profile/security pages
+- T032 Users & roles pages
+- T033 Dashboard: live CPU/RAM/disk/net charts with time range, container counts, events
+- T034 Shared UI kit: data tables, toasts, confirm dialogs, skeletons, empty states
+### Deployment of the panel itself
+- T040 Production `deploy/docker-compose.yml` (web, api, worker, postgres, redis, nginx)
+- T041 Installer v0: OS/CPU/RAM/disk/Docker/port checks, secret generation, agent install, compose up, health check
+- T042 Basic NGINX for the panel hostname
+**Exit gate:** installable via script; admin login + 2FA; RBAC enforced; dashboard live.
+
+## Phase 2 — Application Deployment Engine
+- T100 Schema: projects, applications, application_sources, deployments, build_logs, env vars (encrypted)
+- T101 Projects & Applications CRUD API + UI (list, create wizard)
+- T102 GitHub App/OAuth integration + repo/branch/commit listing, private repo access
+- T103 Generic Git (HTTPS token, SSH deploy keys) + key management
+- T104 Webhook receiver (signature verified) + push-to-deploy
+- T105 Manual upload (zip/tar/tar.gz) with safe extraction (zip-slip, size/limits) + root selection
+- T106 Framework detector (package.json, composer.json, requirements, pyproject, pom, gradle, go.mod, Cargo, Gemfile, csproj, mix.exs) → suggestions, overridable
+- T107 Build engine: BuildKit via agent, build args, custom Dockerfile/context/tags, cgroup-limited, concurrency cap
+- T108 Auto-build for repos without Dockerfile (Railpack/Nixpacks) [per D3]
+- T109 Static-site build path
+- T110 Container runtime config: ports, volumes, networks, limits, restart policy, healthcheck
+- T111 Compose deployment: upload/paste/git, validate (`compose config`), override file, stack lifecycle, per-service logs/update
+- T112 Prebuilt image deploy + registries (Docker Hub, GHCR, GitLab, private) with encrypted creds
+- T113 Deployment job: build→start→health→swap→retire; failure keeps old version
+- T114 Lifecycle: start/stop/restart/suspend/delete/clone/redeploy
+- T115 Rollback to previous deployment (retain images/config snapshot)
+- T116 Log streaming (build + runtime) via WS, retention
+- T117 PR preview deployments
+- T118 UI: app detail (overview, deployments, logs, env, settings), deploy wizards for all 5 methods
+- T119 Tests: each language fixture (Node, PHP, Python, Java, Go, Rust, Ruby, .NET, Elixir, static) deploys
+**Exit gate:** all five methods deploy; logs; rollback.
+
+## Phase 3 — NGINX, Domains, DNS, SSL
+- T200 Schema: domains, dns_zones, dns_records, ssl_certificates, nginx config versions
+- T201 NGINX generator (templates: proxy, static, WebSocket, headers, limits, gzip, cache, rate limit)
+- T202 Apply pipeline: write → `nginx -t` → graceful reload → rollback on failure; config version history
+- T203 Custom config editor (Monaco) with backup + explicit approval flow
+- T204 Access/error log viewers, proxy health status
+- T205 Domains: add/remove, ownership verification, external-DNS record guidance + verification
+- T206 PowerDNS deploy via service definition; Postgres backend; port-53 preflight (resolved stub)
+- T207 DNS zones/records API+UI (all record types, TTL, search/filter, import/export, validation, propagation check)
+- T208 Nameserver delegation flow + glue record guidance
+- T209 ACME (lego): HTTP-01 + DNS-01 (via PowerDNS), wildcard, multi-domain
+- T210 Renewal scheduler, expiry alerts, manual renew, revoke, custom cert import
+- T211 SSL dashboard (never expose private keys)
+- T212 Domain→app assignment wizard (verify → nginx → cert → HTTPS redirect → status)
+**Exit gate:** domain on HTTPS routes to app; auto-renew tested.
+
+## Phase 4 — Databases
+- T300 Service-definition framework (YAML schema, loader, validation, lifecycle)
+- T301 Definitions: PostgreSQL, MySQL, MariaDB, MongoDB, Redis, Valkey, Elasticsearch, OpenSearch, ClickHouse
+- T302 Provision flow: version, creds, port, storage, limits, network (per-DB network)
+- T303 Real health checks per engine (not just container-up)
+- T304 Connection strings (internal/external), external access toggle + firewall confirm
+- T305 DB users/permissions management; logs; resource stats
+- T306 Optional admin tools (pgAdmin, Adminer, Mongo Express, RedisInsight) behind panel auth
+- T307 Dump-based DB backup/restore (engine-specific)
+- T308 UI for all of the above; link DB to application (injects env)
+**Exit gate:** each engine provisions, persists across recreate, backup/restore works.
+
+## Phase 5 — Email
+- T400 `MailProvider` interface + Stalwart implementation
+- T401 Service definitions: Stalwart, Roundcube; installer preflight (port 25 egress, rDNS, ports)
+- T402 Mail domains: add, verify, generate MX/SPF/DKIM/DMARC from live state, auto-publish to PowerDNS or show for external DNS
+- T403 Mailboxes: CRUD, suspend, password, quota, usage
+- T404 Aliases, forwarders, catch-all, lists (where supported)
+- T405 Roundcube config + SSO/IMAP integration, `webmail.<domain>` routing + TLS
+- T406 Deliverability checker (MX, SPF, DKIM, DMARC, rDNS, SMTP TLS, hostname, blacklists) + prominent deliverability disclaimer
+- T407 Mail logs, queue view, delivery failures, spam policy, size limits, brute-force/rate limits
+- T408 UI: Mail servers, domains, mailboxes, aliases, forwarders, logs, webmail
+- T409 E2E: send/receive test between two mailboxes + external test checklist
+**Exit gate:** SRS §30 Email checklist.
+
+## Phase 6 — CI/CD
+- T500 Schema: pipelines, pipeline_runs, secrets, artifacts
+- T501 Pipeline model + YAML schema + parser/validator
+- T502 Runner executing steps in isolated build containers (checkout, deps, lint, test, build, image, deploy, health, notify)
+- T503 Visual pipeline builder (round-trips with YAML)
+- T504 Triggers: webhook branch rules, manual, scheduled
+- T505 Approvals, retry, cancel, build cache, artifact storage
+- T506 GitLab connection support
+- T507 Pipeline secrets (masked in logs)
+- T508 Run history/logs UI, failure notifications
+**Exit gate:** push → webhook → deploy; failures reported.
+
+## Phase 7 — Advanced Administration
+- T600 PTY service in agent (app/db container exec, restricted host shell, full admin shell for Super Admin), session audit, timeouts, re-auth
+- T601 Web terminal UI (xterm.js, multi-session, resize)
+- T602 File manager: browse/upload/download/edit/move/copy/extract/search, storage-type separation, protected system paths
+- T603 Docker UI: images, volumes (in-use checks), networks, stacks, cleanup of unused
+- T604 Firewall via agent (ufw/nftables), keeps SSH/panel access rules, shows Docker-published ports + conflicts + mail port guidance
+- T605 Process manager, open ports
+- T606 Service installer wizard UI (all steps in SRS §19)
+- T607 Centralized logs (Loki): sources, search, filter, stream, download, retention
+- T608 Monitoring: Prometheus/Grafana definitions, alert rules, notification channels (email, webhook, Telegram, Discord)
+**Exit gate:** SRS §30 Administration checklist.
+
+## Phase 8 — Backups, Security, Release
+- T700 Backup engine in agent (encrypted, local/SFTP/S3), schedules, retention
+- T701 Targets: app files, compose, env, DBs, mail, DNS, SSL metadata, platform config
+- T702 Restore flows with preview + integrity verification; full-system restore
+- T703 Public API: tokens (scoped/expiring/revocable), rate limiting, complete OpenAPI docs, outbound webhooks
+- T704 Security hardening pass + test suite (authz matrix, SSRF, CSRF/XSS, upload, command injection, privilege escalation, secret leak)
+- T705 Self-update mechanism (separate updater, backup-before-update, rollback)
+- T706 Installer v1 (full wizard, optional services, Docker install with approval)
+- T707 Performance pass, docs (install, hardware reqs, ops runbooks, port/security explainers)
+- T708 Full E2E suite per SRS §28.3
+**Exit gate:** SRS §30 fully checked.
+
+## Dependencies
+Phase 1 → everything. 2 → 3 (domain routing needs apps). 3 → 5 (mail DNS/TLS) and 6. 4 independent after 1 (service-def framework T300 shared with 5). 7 needs agent from 1. 8 needs all.

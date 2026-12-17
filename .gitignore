@@ -1,0 +1,8 @@
+node_modules
+.next
+dist
+.env
+.superpowers
+*.log
+coverage
+agent/bin
