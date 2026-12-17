@@ -46,6 +46,8 @@ type RunSpec struct {
 	MemoryMB int64             `json:"memoryMb"`
 	CPUs     float64           `json:"cpus"`
 	Labels   map[string]string `json:"labels"`
+	Network  string            `json:"network"` // optional panel network to join (e.g. panel-apps)
+	Aliases  []string          `json:"aliases"`
 }
 
 type BuildOpts struct {
@@ -62,6 +64,7 @@ type Deployer interface {
 	Build(ctx context.Context, tarCtx io.Reader, o BuildOpts, w io.Writer) error
 	Run(ctx context.Context, s RunSpec) (*Detail, error)
 	Remove(ctx context.Context, id string) error
+	AttachNetwork(ctx context.Context, containerID, network, alias string) error
 }
 
 func (s *RunSpec) Validate() error {
@@ -90,6 +93,17 @@ func (s *RunSpec) Validate() error {
 		}
 		if err := validate.MountTarget(v.Target); err != nil {
 			return err
+		}
+	}
+	if s.Network != "" && !ValidNetwork(s.Network) {
+		return errors.New("invalid network")
+	}
+	if len(s.Aliases) > 5 {
+		return errors.New("too many aliases")
+	}
+	for _, a := range s.Aliases {
+		if !ValidAlias(a) {
+			return errors.New("invalid network alias")
 		}
 	}
 	switch s.Restart {
@@ -238,7 +252,15 @@ func (e *Engine) Run(ctx context.Context, s RunSpec) (*Detail, error) {
 		SecurityOpt: []string{"no-new-privileges:true"},
 	}
 	cfg := &container.Config{Image: s.Image, Env: env, ExposedPorts: exposed, Labels: labels}
-	created, err := e.c.ContainerCreate(ctx, cfg, hc, &network.NetworkingConfig{}, nil, s.Name)
+	nc := &network.NetworkingConfig{}
+	if s.Network != "" {
+		if err := e.EnsureNetwork(ctx, s.Network); err != nil {
+			return nil, err
+		}
+		hc.NetworkMode = container.NetworkMode(s.Network)
+		nc.EndpointsConfig = map[string]*network.EndpointSettings{s.Network: {Aliases: s.Aliases}}
+	}
+	created, err := e.c.ContainerCreate(ctx, cfg, hc, nc, nil, s.Name)
 	if err != nil {
 		return nil, err
 	}

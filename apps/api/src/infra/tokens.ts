@@ -8,3 +8,6 @@ export const AGENT = Symbol('AGENT');
 export const METRICS_STORE = Symbol('METRICS_STORE');
 export const PRISMA = Symbol('PRISMA');
 export const APP_REPO = Symbol('APP_REPO');
+export const DOMAIN_REPO = Symbol('DOMAIN_REPO');
+export const DNS_RESOLVER = Symbol('DNS_RESOLVER');
+export const PROXY_PROBE = Symbol('PROXY_PROBE');

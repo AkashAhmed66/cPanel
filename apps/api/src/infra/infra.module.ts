@@ -4,10 +4,12 @@ import Redis from 'ioredis';
 import { AgentClient, RedisMetricsStore } from '@panel/shared';
 import { parseEnv, type Env } from '../config/env';
 import { SecretService } from '../secrets/secret.service';
+import { promises as dns } from 'node:dns';
 import { PrismaAppRepo } from './apps.repos';
+import { PrismaDomainRepo } from './domain.repos';
 import { RedisKv } from './kv';
 import { PrismaAuditStore, PrismaRoleRepo, PrismaUserRepo } from './prisma.repos';
-import { AGENT, APP_REPO, AUDIT_STORE, ENV, KV, METRICS_STORE, PRISMA, ROLE_REPO, SECRETS, USER_REPO } from './tokens';
+import { AGENT, APP_REPO, AUDIT_STORE, DNS_RESOLVER, DOMAIN_REPO, PROXY_PROBE, ENV, KV, METRICS_STORE, PRISMA, ROLE_REPO, SECRETS, USER_REPO } from './tokens';
 
 // Production wiring. Tests override these tokens with in-memory fakes (test/helpers.ts).
 @Global()
@@ -22,8 +24,18 @@ import { AGENT, APP_REPO, AUDIT_STORE, ENV, KV, METRICS_STORE, PRISMA, ROLE_REPO
     { provide: USER_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaUserRepo(db) },
     { provide: ROLE_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaRoleRepo(db) },
     { provide: APP_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaAppRepo(db) },
+    { provide: DOMAIN_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaDomainRepo(db) },
+    { provide: DNS_RESOLVER, useValue: { resolveTxt: (n: string) => dns.resolveTxt(n) } },
+    {
+      provide: PROXY_PROBE, inject: [ENV],
+      useFactory: (e: Env) => async (host: string) => {
+        const t = Date.now();
+        const r = await fetch(e.NGINX_INTERNAL_URL, { headers: { host }, redirect: 'manual', signal: AbortSignal.timeout(5000) });
+        return { status: r.status, ms: Date.now() - t };
+      },
+    },
     { provide: AUDIT_STORE, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaAuditStore(db) },
   ],
-  exports: [ENV, PRISMA, KV, SECRETS, AGENT, METRICS_STORE, USER_REPO, ROLE_REPO, AUDIT_STORE, APP_REPO],
+  exports: [ENV, PRISMA, KV, SECRETS, AGENT, METRICS_STORE, USER_REPO, ROLE_REPO, AUDIT_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE],
 })
 export class InfraModule {}

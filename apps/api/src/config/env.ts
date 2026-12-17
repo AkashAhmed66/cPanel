@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+const blank = <T extends z.ZodTypeAny>(t: T) => z.preprocess((v) => (v === '' ? undefined : v), t.optional());
+
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
@@ -8,6 +10,12 @@ const schema = z.object({
   AGENT_URL: z.string().url(),
   AGENT_TOKEN: z.string().min(16),
   PORT: z.coerce.number().default(4000),
+  // Phase 3 (all optional; empty strings from compose count as unset)
+  ACME_DIRECTORY_URL: blank(z.string().url()),
+  ACME_STAGING: blank(z.enum(['true', 'false'])),
+  ACME_EMAIL: blank(z.string().email()),
+  PANEL_PUBLIC_IP: blank(z.string().max(64)),
+  NGINX_INTERNAL_URL: z.string().url().default('http://nginx:80'),
 });
 export type Env = z.infer<typeof schema>;
 

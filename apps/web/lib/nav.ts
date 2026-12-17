@@ -18,9 +18,10 @@ export const NAV: NavGroup[] = [
     { label: 'Volumes', href: '/docker/volumes', perm: 'docker:view', soon: true },
     { label: 'Databases', href: '/databases', perm: 'databases:view', soon: true } ] },
   { title: 'DOMAINS & NETWORK', items: [
-    { label: 'Domains', href: '/domains', perm: 'domains:view', soon: true },
+    { label: 'Domains', href: '/domains', perm: 'domains:view' },
     { label: 'DNS Management', href: '/dns', perm: 'domains:view', soon: true },
-    { label: 'SSL Certificates', href: '/ssl', perm: 'domains:view', soon: true } ] },
+    { label: 'SSL Certificates', href: '/ssl', perm: 'domains:view' },
+    { label: 'NGINX', href: '/nginx', perm: 'domains:view' } ] },
   { title: 'EMAIL', items: [
     { label: 'Mailboxes', href: '/mail/mailboxes', perm: 'mail:view', soon: true },
     { label: 'Webmail', href: '/mail/webmail', perm: 'mail:view', soon: true } ] },

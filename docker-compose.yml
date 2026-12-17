@@ -11,6 +11,10 @@ x-env: &env
   AGENT_TOKEN: ${AGENT_TOKEN:-dev-only-agent-token-change-me-0123456789}
   PORT: "4000"
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  ACME_DIRECTORY_URL: ${ACME_DIRECTORY_URL:-}
+  ACME_STAGING: ${ACME_STAGING:-}
+  ACME_EMAIL: ${ACME_EMAIL:-}
+  PANEL_PUBLIC_IP: ${PANEL_PUBLIC_IP:-}
 
 x-app: &app
   build: { context: ., dockerfile: deploy/Dockerfile.node }
@@ -36,8 +40,14 @@ services:
   agent:
     build: { context: ., dockerfile: deploy/Dockerfile.agent }
     restart: unless-stopped
-    environment: { AGENT_TOKEN: "${AGENT_TOKEN:-dev-only-agent-token-change-me-0123456789}", AGENT_ADDR: "0.0.0.0:7788" }
-    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - nginx-sites:/etc/panel-nginx/sites
+      - nginx-certs:/etc/panel-nginx/certs
+      - acme-webroot:/var/www/acme
+      - nginx-logs:/var/log/nginx:ro
+    # ACME_CA_CERTS: optional extra CA bundle for private/test ACME servers (e.g. Pebble)
+    environment: { AGENT_TOKEN: "${AGENT_TOKEN:-dev-only-agent-token-change-me-0123456789}", AGENT_ADDR: "0.0.0.0:7788", LEGO_CA_CERTIFICATES: "${ACME_CA_CERTS:-}" }
     networks: [panel]
     healthcheck: { test: ["CMD-SHELL", "wget -q -O /dev/null --header=\"Authorization: Bearer $$AGENT_TOKEN\" http://127.0.0.1:7788/v1/health"], interval: 10s, timeout: 3s, retries: 10 }
   migrate:
@@ -77,10 +87,17 @@ services:
   nginx:
     image: nginx:1.27
     restart: unless-stopped
-    ports: ["${PANEL_HTTP_PORT:-8080}:80"]
-    volumes: ["./deploy/nginx/panel.conf:/etc/nginx/conf.d/default.conf:ro"]
-    networks: [panel]
+    ports: ["${PANEL_HTTP_PORT:-8080}:80", "${PANEL_HTTPS_PORT:-8443}:443"]
+    labels: { panel.role: nginx } # the agent finds the proxy by this label to run `nginx -t` and reload
+    volumes:
+      - ./deploy/nginx/panel.conf:/etc/nginx/conf.d/default.conf:ro
+      - nginx-sites:/etc/nginx/panel.d:ro
+      - nginx-certs:/etc/nginx/panel-certs:ro
+      - acme-webroot:/var/www/acme:ro
+      - nginx-logs:/var/log/nginx
+    networks: [panel, apps]
     depends_on: { web: { condition: service_started }, api: { condition: service_healthy } }
 
-networks: { panel: {} }
-volumes: { pgdata: {}, redisdata: {} }
+# Apps (and compose services that are exposed on a domain) join this network under a stable alias.
+networks: { panel: {}, apps: { name: panel-apps } }
+volumes: { pgdata: {}, redisdata: {}, nginx-sites: {}, nginx-certs: {}, acme-webroot: {}, nginx-logs: {} }

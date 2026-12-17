@@ -24,7 +24,14 @@ type Spec struct {
 	Env        map[string]string `json:"env"`
 	AppID      string            `json:"appId"`
 	Pull       bool              `json:"pull"`
+	Route      *Route            `json:"route"` // optional: attach one service to the shared apps network
 	Registries []registry.Auth   `json:"registries"`
+}
+
+// Route puts one service on the shared apps network under a stable alias so the public nginx can reach it.
+type Route struct {
+	Service string `json:"service"`
+	Alias   string `json:"alias"`
 }
 
 type ServiceStatus struct {
@@ -155,7 +162,7 @@ func (r *ExecRunner) Up(ctx context.Context, s Spec, w io.Writer) error {
 	if errs := Validate(cfg, s.Name); len(errs) > 0 {
 		return errors.New("compose file rejected: " + strings.Join(errs, "; "))
 	}
-	final, err := Overrides(cfg, s.Name, s.AppID)
+	final, err := Overrides(cfg, s.Name, s.AppID, s.Route)
 	if err != nil {
 		return err
 	}
@@ -166,6 +173,14 @@ func (r *ExecRunner) Up(ctx context.Context, s Spec, w io.Writer) error {
 	dc, err := dockerConfigFor(s.Registries, dir)
 	if err != nil {
 		return err
+	}
+	if s.Route != nil {
+		// the external apps network must exist before compose can attach a service to it
+		if err := exec.CommandContext(ctx, r.bin(), "network", "inspect", AppsNetwork).Run(); err != nil {
+			if out, err := exec.CommandContext(ctx, r.bin(), "network", "create", "--label", "panel.managed=true", AppsNetwork).CombinedOutput(); err != nil {
+				return fmt.Errorf("could not create the apps network: %s", strings.TrimSpace(string(out)))
+			}
+		}
 	}
 	pull := "missing"
 	if s.Pull {

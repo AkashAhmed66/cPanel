@@ -5,7 +5,7 @@ export type DeploymentStatus = 'queued' | 'building' | 'starting' | 'live' | 'fa
 export interface Project { id: string; name: string; description: string; createdAt: Date }
 export interface AppRecord {
   id: string; projectId: string; name: string; slug: string; sourceType: SourceType;
-  image: string | null; gitUrl: string | null; gitBranch: string | null; gitTokenEnc: string | null; composeEnc: string | null;
+  image: string | null; gitUrl: string | null; gitBranch: string | null; gitTokenEnc: string | null; composeEnc: string | null; routeService: string | null;
   dockerfile: string | null; rootDir: string | null;
   port: number | null; hostPort: number | null; memoryMb: number | null; cpus: number | null; restart: string;
   status: AppStatus; currentDeploymentId: string | null; createdAt: Date; updatedAt: Date;

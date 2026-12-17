@@ -93,7 +93,7 @@ func TestValidateEdgeCases(t *testing.T) {
 
 func TestOverridesStampLabelsOnlyAndNeverCarryValues(t *testing.T) {
 	c := cfg(t, `{"name":"x","services":{"app":{"image":"x","environment":{"PW":"pa$word"},"labels":{"a":"b"}},"db":{"image":"y"}}}`)
-	b, err := Overrides(c, P, "app-1")
+	b, err := Overrides(c, P, "app-1", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,5 +142,43 @@ func TestEnvFileQuoting(t *testing.T) {
 	got := envFile(map[string]string{"B": "it's $x", "A": "1"})
 	if got != "A='1'\nB='it'\\''s $x'\n" {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestOverridesRouteAttachesOneServiceToAppsNetwork(t *testing.T) {
+	c := cfg(t, `{"services":{"web":{"image":"x"},"db":{"image":"y"},"api":{"image":"z","networks":{"backend":null}}}}`)
+	b, err := Overrides(c, P, "a1", &Route{Service: "web", Alias: "app-blog"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	json.Unmarshal(b, &out)
+	svcs := out["services"].(map[string]any)
+	web := svcs["web"].(map[string]any)["networks"].(map[string]any)
+	if _, ok := web["default"]; !ok {
+		t.Error("service must keep the project default network")
+	}
+	if web[AppsNetwork].(map[string]any)["aliases"].([]any)[0] != "app-blog" {
+		t.Errorf("alias: %v", web)
+	}
+	if _, has := svcs["db"].(map[string]any)["networks"]; has {
+		t.Error("other services must not join the apps network")
+	}
+	if n := out["networks"].(map[string]any)[AppsNetwork].(map[string]any); n["external"] != true {
+		t.Errorf("apps network must be external: %v", n)
+	}
+	// a service with its own networks keeps them (merge adds the apps network)
+	b2, _ := Overrides(c, P, "a1", &Route{Service: "api", Alias: "app-blog"})
+	var o2 map[string]any
+	json.Unmarshal(b2, &o2)
+	if _, ok := o2["services"].(map[string]any)["api"].(map[string]any)["networks"].(map[string]any)["default"]; ok {
+		t.Error("must not force the default network onto a service that declares its own networks")
+	}
+	if _, err := Overrides(c, P, "a1", &Route{Service: "web", Alias: "Bad Alias"}); err == nil {
+		t.Error("bad alias accepted")
+	}
+	b3, _ := Overrides(c, P, "a1", nil)
+	if strings.Contains(string(b3), "panel-apps") {
+		t.Error("no route, no network")
 	}
 }

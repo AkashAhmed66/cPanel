@@ -49,6 +49,13 @@ func (f *fakeDocker) Run(ctx context.Context, s docker.RunSpec) (*docker.Detail,
 	f.ran = append(f.ran, s)
 	return &docker.Detail{Container: docker.Container{ID: "cid1", Name: s.Name, State: "running", Ports: []docker.Port{{Private: 3000, Public: 49153, Type: "tcp"}}}}, nil
 }
+func (f *fakeDocker) AttachNetwork(ctx context.Context, c, n, a string) error {
+	if c == "foreign" {
+		return docker.ErrNotManaged
+	}
+	f.actions = append(f.actions, "attach:"+c+":"+n+":"+a)
+	return nil
+}
 func (f *fakeDocker) Remove(ctx context.Context, id string) error {
 	if id == "foreign" {
 		return docker.ErrNotManaged

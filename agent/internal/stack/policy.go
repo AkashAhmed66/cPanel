@@ -14,6 +14,11 @@ import (
 )
 
 var NameRe = regexp.MustCompile(`^panel-[a-z0-9][a-z0-9-]{0,40}$`)
+
+// AppsNetwork must match docker.AppsNetwork (kept here to avoid an import cycle).
+const AppsNetwork = "panel-apps"
+
+var aliasRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 var ServiceRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$`)
 
 const MaxServices = 20
@@ -188,15 +193,33 @@ func Summarize(cfg map[string]any) []ServiceInfo {
 // Overrides builds a compose override file that stamps the panel's labels on every service.
 // The user's own file is run as-is (same interpolation as validation), so nothing is re-interpolated
 // and no resolved secrets are written to disk by the agent beyond the temporary .env file.
-func Overrides(cfg map[string]any, project, appID string) ([]byte, error) {
+func Overrides(cfg map[string]any, project, appID string, route *Route) ([]byte, error) {
 	svcs, _ := cfg["services"].(map[string]any)
 	out := map[string]any{}
-	for n := range svcs {
+	for n, rs := range svcs {
 		labels := map[string]any{"panel.managed": "true", "panel.stack": project}
 		if appID != "" {
 			labels["panel.app"] = appID
 		}
-		out[n] = map[string]any{"labels": labels}
+		svc := map[string]any{"labels": labels}
+		if route != nil && route.Service == n {
+			if !aliasRe.MatchString(route.Alias) {
+				return nil, fmt.Errorf("invalid route alias")
+			}
+			// a service with no explicit networks lives on the project default network; keep it there
+			nets := map[string]any{AppsNetwork: map[string]any{"aliases": []string{route.Alias}}}
+			if base, _ := rs.(map[string]any); base != nil {
+				if bn, _ := base["networks"].(map[string]any); len(bn) == 0 {
+					nets["default"] = nil
+				}
+			}
+			svc["networks"] = nets
+		}
+		out[n] = svc
 	}
-	return json.Marshal(map[string]any{"services": out})
+	res := map[string]any{"services": out}
+	if route != nil {
+		res["networks"] = map[string]any{AppsNetwork: map[string]any{"external": true, "name": AppsNetwork}}
+	}
+	return json.Marshal(res)
 }

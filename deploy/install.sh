@@ -17,7 +17,7 @@ for p in "$PORT" 443; do ss -ltn "( sport = :$p )" | grep -q LISTEN && die "port
 ./deploy/gen-env.sh .env
 ADMIN_EMAIL="${ADMIN_EMAIL:-admin@localhost.localdomain}"
 ADMIN_PASSWORD="$(openssl rand -base64 24 | tr -d '\n/+=' | cut -c1-20)Aa1!"
-printf 'ADMIN_EMAIL=%s\nADMIN_PASSWORD=%s\nPANEL_HTTP_PORT=%s\n' "$ADMIN_EMAIL" "$ADMIN_PASSWORD" "$PORT" >> .env
+printf 'ADMIN_EMAIL=%s\nADMIN_PASSWORD=%s\nPANEL_HTTP_PORT=%s\nPANEL_HTTPS_PORT=%s\n' "$ADMIN_EMAIL" "$ADMIN_PASSWORD" "$PORT" "${PANEL_HTTPS_PORT:-443}" >> .env
 docker compose up -d --build
 
 echo -n "Waiting for API health"

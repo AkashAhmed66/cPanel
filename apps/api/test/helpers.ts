@@ -3,7 +3,9 @@ import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { AppModule } from '../src/app.module';
 import { ErrorFilter } from '../src/common/error.filter';
-import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO } from '../src/infra/tokens';
+import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE } from '../src/infra/tokens';
+import { MemoryDomainRepo } from '../src/infra/domain.repos';
+import { makeCert } from './certs';
 import { MemoryAppRepo } from '../src/infra/apps.repos';
 import { DeployService } from '../src/apps/deploy.service';
 import { AgentNotFoundError, AgentRejectedError, AgentUnavailableError, MemoryMetricsStore } from '@panel/shared';
@@ -42,6 +44,23 @@ export class FakeAgent {
     this.runs.push(spec); this.state.set(spec.name, { ...this.nextState });
     return { id: 'id-' + spec.name, name: spec.name, image: spec.image, state: 'running', status: 'Up', created: 1, restartCount: 0, mounts: [], networks: [], ports: (spec.ports ?? []).map((p: any) => ({ private: p.container, public: p.host || 40000 + this.runs.length, type: 'tcp' })) };
   }
+  // ---- nginx, certificates, networks ----
+  nginxApplied: Record<string, string>[] = []; nginxLive: Record<string, string> = {}; nginxReject?: string;
+  certFiles = new Map<string, { fullchain: string; privkey: string }>(); certsDeleted: string[] = []; putCertError?: string;
+  acmeCalls: any[] = []; acmeError?: string; acmeDays = 90; revoked: any[] = []; revokeError?: string; attached: string[] = []; logsCalls: any[] = [];
+  async applyNginx(sites: Record<string, string>) { this.guard(); if (this.nginxReject) throw new AgentRejectedError('nginx rejected the configuration', this.nginxReject); this.nginxApplied.push(sites); this.nginxLive = sites; return { output: 'syntax is ok' }; }
+  async nginxSites() { this.guard(); return this.nginxLive; }
+  async nginxLogs(kind: string, domain: string | undefined, tail: number) { this.guard(); this.logsCalls.push({ kind, domain, tail }); return 'GET / 200\n'; }
+  async putCert(domain: string, fullchain: string, privkey: string) { this.guard(); if (this.putCertError) throw new AgentRejectedError(this.putCertError); this.certFiles.set(domain, { fullchain, privkey }); }
+  async deleteCert(domain: string) { this.guard(); this.certFiles.delete(domain); this.certsDeleted.push(domain); }
+  async selfSignedCert(domains: string[], days = 365) { this.guard(); return { ...(await makeCert(domains, days)), notAfter: '' }; }
+  async issueCert(req: any) {
+    this.guard(); this.acmeCalls.push(req); if (this.acmeError) throw new AgentRejectedError(this.acmeError);
+    return { ...(await makeCert(req.domains, this.acmeDays)), account: { email: req.email, keyPem: 'ACCOUNT-KEY', registration: '{"uri":"https://acme/acct/1"}' } };
+  }
+  async revokeCert(req: any) { this.guard(); if (this.revokeError) throw new AgentRejectedError(this.revokeError); this.revoked.push(req); }
+  async attachNetwork(container: string, network: string, alias: string) { this.guard(); this.attached.push(`${container}:${network}:${alias}`); }
+
   // ---- registries & compose stacks ----
   checked: any[] = [];
   async checkRegistry(a: any) { this.guard(); if (a.password === 'bad') throw new AgentRejectedError('registry login failed: unauthorized: incorrect username or password'); this.checked.push(a); }
@@ -71,10 +90,13 @@ export async function makeApp() {
   const agent = new FakeAgent();
   const metrics = new MemoryMetricsStore();
   const appRepo = new MemoryAppRepo();
+  const domainRepo = new MemoryDomainRepo();
+  const dns = { records: new Map<string, string[][]>(), async resolveTxt(n: string) { const r = this.records.get(n); if (!r) { const e: any = new Error('queryTxt ENOTFOUND'); e.code = 'ENOTFOUND'; throw e; } return r; } };
+  const probe = { status: 200, down: false, fn: async (_host: string) => { if (probe.down) throw new Error('ECONNREFUSED'); return { status: probe.status, ms: 4 }; } };
   const mod = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ENV).useValue(env).overrideProvider(KV).useValue(kv)
     .overrideProvider(USER_REPO).useValue(users).overrideProvider(ROLE_REPO).useValue(roles)
-    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).compile();
+    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).overrideProvider(DOMAIN_REPO).useValue(domainRepo).overrideProvider(DNS_RESOLVER).useValue(dns).overrideProvider(PROXY_PROBE).useValue(probe.fn).compile();
   const app = mod.createNestApplication();
   app.setGlobalPrefix('api'); app.use(cookieParser()); app.useGlobalFilters(new ErrorFilter());
   await app.init();
@@ -82,5 +104,5 @@ export async function makeApp() {
   const secrets = new SecretService(env.MASTER_KEY);
   const seed = async (email: string, password: string, role: any) =>
     users.create({ email, passwordHash: await hashPassword(password), role, disabled: false, totpEnabled: false, totpSecretEnc: null, recoveryHashes: [] });
-  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy };
+  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy, domainRepo, dns, probe };
 }

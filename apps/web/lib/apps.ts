@@ -1,6 +1,6 @@
 export type AppStatus = 'created' | 'deploying' | 'running' | 'stopped' | 'failed';
 export interface AppView {
-  id: string; projectId: string; name: string; slug: string; sourceType: 'image' | 'upload' | 'git' | 'compose'; hasCompose: boolean;
+  id: string; projectId: string; name: string; slug: string; sourceType: 'image' | 'upload' | 'git' | 'compose'; hasCompose: boolean; routeService: string | null;
   image: string | null; gitUrl: string | null; gitBranch: string | null; hasGitToken: boolean; dockerfile: string | null; rootDir: string | null;
   port: number | null; hostPort: number | null; memoryMb: number | null; cpus: number | null; restart: string;
   status: AppStatus; currentDeploymentId: string | null; createdAt: string;

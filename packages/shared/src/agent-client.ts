@@ -3,15 +3,20 @@ import type { MetricSnapshot } from './metrics';
 export class AgentUnavailableError extends Error { constructor(m = 'Host agent unavailable') { super(m); this.name = 'AgentUnavailableError'; } }
 export class AgentNotFoundError extends Error { constructor(m = 'Not found') { super(m); this.name = 'AgentNotFoundError'; } }
 
-export class AgentRejectedError extends Error { constructor(m: string) { super(m); this.name = 'AgentRejectedError'; } }
+export class AgentRejectedError extends Error { constructor(m: string, public detail?: string) { super(m); this.name = 'AgentRejectedError'; } }
 
 export interface RunSpec {
   name: string; image: string; env?: Record<string, string>;
   ports?: { container: number; host: number }[]; volumes?: { name: string; target: string }[];
   restart?: 'no' | 'always' | 'unless-stopped' | 'on-failure'; memoryMb?: number; cpus?: number; labels?: Record<string, string>;
+  /** Join a panel network (e.g. panel-apps) under stable aliases so the public nginx can reach the app by name. */
+  network?: string; aliases?: string[];
 }
 export interface RegistryAuth { server: string; username: string; password: string }
-export interface StackSpec { compose: string; env?: Record<string, string>; appId?: string; pull?: boolean; registries?: RegistryAuth[] }
+export interface StackSpec { compose: string; env?: Record<string, string>; appId?: string; pull?: boolean; registries?: RegistryAuth[]; route?: { service: string; alias: string } }
+export interface AcmeAccount { email: string; keyPem: string; registration: string }
+export interface IssueResult { fullchain: string; privkey: string; account: AcmeAccount }
+export interface SelfSignedCert { fullchain: string; privkey: string; notAfter: string }
 export interface StackValidation { ok: boolean; errors: string[]; services: { name: string; image: string; ports: { private: number; public?: number }[] }[] }
 export interface StackService { service: string; container: string; state: string; health?: string; exitCode: number; ports: { private: number; public: number }[] }
 export type StackAction = 'start' | 'stop' | 'restart';
@@ -45,8 +50,8 @@ export class AgentClient {
     if (res.status === 404) throw new AgentNotFoundError();
     if (res.status === 401 || res.status >= 500) throw new AgentUnavailableError(`Host agent error (${res.status})`);
     if (res.status >= 400) {
-      const body = await res.json().catch(() => ({})) as { error?: string };
-      throw new AgentRejectedError(body.error ?? `Agent rejected request (${res.status})`);
+      const body = await res.json().catch(() => ({})) as { error?: string; output?: string };
+      throw new AgentRejectedError(body.error ?? `Agent rejected request (${res.status})`, body.output);
     }
     return res;
   }
@@ -102,4 +107,17 @@ export class AgentClient {
   async stackAction(name: string, action: StackAction): Promise<void> { await this.raw(`/v1/stacks/${this.stackRef(name)}/${action}`, { method: 'POST' }, 4 * 60_000); }
   async stackLogs(name: string, service?: string, tail = 200): Promise<string> { const q = new URLSearchParams({ tail: String(Math.trunc(tail)), ...(service ? { service } : {}) }); return (await this.raw(`/v1/stacks/${this.stackRef(name)}/logs?${q}`, {}, 60_000)).text(); }
   async removeStack(name: string, volumes = false): Promise<void> { await this.raw(`/v1/stacks/${this.stackRef(name)}${volumes ? '?volumes=true' : ''}`, { method: 'DELETE' }, 6 * 60_000); }
+
+  // ---- edge: nginx, certificates, networks ----
+  /** Replaces the full set of generated site configs; rejects with the nginx diagnostics in `detail` if the test fails (previous config stays live). */
+  async applyNginx(sites: Record<string, string>): Promise<{ output: string }> { return (await this.raw('/v1/nginx/sites', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sites }) }, 60_000)).json() as Promise<{ output: string }>; }
+  async nginxSites(): Promise<Record<string, string>> { return ((await this.raw('/v1/nginx/sites', {}, 30_000)).json() as Promise<{ sites: Record<string, string> }>).then((r) => r.sites); }
+  async nginxLogs(kind: 'access' | 'error', domain?: string, tail = 200): Promise<string> { const q = new URLSearchParams({ kind, tail: String(Math.trunc(tail)), ...(domain ? { domain } : {}) }); return (await this.raw(`/v1/nginx/logs?${q}`, {}, 30_000)).text(); }
+  async putCert(domain: string, fullchain: string, privkey: string): Promise<void> { await this.raw(`/v1/certs/${encodeURIComponent(domain)}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fullchain, privkey }) }, 30_000); }
+  async deleteCert(domain: string): Promise<void> { await this.raw(`/v1/certs/${encodeURIComponent(domain)}`, { method: 'DELETE' }, 30_000); }
+  async selfSignedCert(domains: string[], days = 365): Promise<SelfSignedCert> { return (await this.raw('/v1/certs/selfsigned', this.jsonInit({ domains, days }), 30_000)).json() as Promise<SelfSignedCert>; }
+  /** HTTP-01 issuance; can take a minute. Rejects with the CA's message on failure. */
+  async issueCert(req: { domains: string[]; email: string; directoryUrl: string; account?: AcmeAccount }): Promise<IssueResult> { return (await this.raw('/v1/acme/issue', this.jsonInit(req), 5 * 60_000)).json() as Promise<IssueResult>; }
+  async revokeCert(req: { fullchain: string; directoryUrl: string; account: AcmeAccount }): Promise<void> { await this.raw('/v1/acme/revoke', this.jsonInit(req), 60_000); }
+  async attachNetwork(container: string, network: string, alias: string): Promise<void> { this.ref(container); await this.raw('/v1/networks/attach', this.jsonInit({ container, network, alias }), 30_000); }
 }

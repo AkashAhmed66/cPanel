@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { viaAgent } from '../common/agent-errors';
 import { AGENT, APP_REPO, SECRETS } from '../infra/tokens';
+import { NginxService } from '../domains/nginx.service';
 import type { SecretService } from '../secrets/secret.service';
 import type { AppRecord, AppRepo, DeploymentRecord } from './types';
 
@@ -15,6 +16,7 @@ export const createSchema = z.object({
   projectId: z.string().optional(), projectName: z.string().trim().min(1).max(60).optional(),
   sourceType: z.enum(['image', 'upload', 'git', 'compose']),
   compose: z.string().min(1).max(256 * 1024).optional(),
+  routeService: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/).optional(),
   env: z.record(z.string().max(8192)).optional(),
   image: z.string().regex(IMAGE, 'invalid image reference').optional(),
   gitUrl: z.string().url().max(300).optional(), gitBranch: z.string().max(100).optional(), gitToken: z.string().max(500).optional(),
@@ -23,7 +25,7 @@ export const createSchema = z.object({
   memoryMb: z.number().int().min(16).max(262144).optional(), cpus: z.number().min(0.1).max(256).optional(),
   restart: z.enum(['no', 'always', 'unless-stopped', 'on-failure']).default('unless-stopped'),
 });
-export const updateSchema = createSchema.pick({ compose: true, image: true, gitUrl: true, gitBranch: true, dockerfile: true, rootDir: true, port: true, hostPort: true, memoryMb: true, cpus: true, restart: true })
+export const updateSchema = createSchema.pick({ compose: true, routeService: true, image: true, gitUrl: true, gitBranch: true, dockerfile: true, rootDir: true, port: true, hostPort: true, memoryMb: true, cpus: true, restart: true })
   .extend({ gitToken: z.string().max(500).optional(), name: z.string().trim().min(1).max(60).optional() }).partial()
   .extend({ port: port.nullable().optional(), hostPort: z.number().int().min(1024).max(65535).nullable().optional(), memoryMb: z.number().int().min(16).max(262144).nullable().optional(), cpus: z.number().min(0.1).max(256).nullable().optional() });
 
@@ -32,7 +34,7 @@ export const slugify = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-'
 
 @Injectable()
 export class AppsService {
-  constructor(@Inject(APP_REPO) readonly repo: AppRepo, @Inject(SECRETS) private secrets: SecretService, @Inject(AGENT) private agent: AgentClient, private audit: AuditService) {}
+  constructor(@Inject(APP_REPO) readonly repo: AppRepo, @Inject(SECRETS) private secrets: SecretService, @Inject(AGENT) private agent: AgentClient, private audit: AuditService, private nginx: NginxService) {}
 
   view(a: AppRecord, deps?: DeploymentRecord[]) {
     const { gitTokenEnc, composeEnc, ...rest } = a;
@@ -93,6 +95,7 @@ export class AppsService {
       gitUrl: b.sourceType === 'git' ? b.gitUrl ?? null : null, gitBranch: b.gitBranch || null,
       gitTokenEnc: b.sourceType === 'git' && b.gitToken ? this.secrets.encrypt(b.gitToken) : null,
       composeEnc: b.sourceType === 'compose' ? this.secrets.encrypt(b.compose!) : null,
+      routeService: b.sourceType === 'compose' ? b.routeService ?? null : null,
       dockerfile: b.dockerfile || null, rootDir: b.rootDir || null,
       port: b.port ?? null, hostPort: b.hostPort ?? null, memoryMb: b.memoryMb ?? null, cpus: b.cpus ?? null, restart: b.restart,
     });
@@ -112,6 +115,8 @@ export class AppsService {
     if (compose !== undefined) { await this.validateCompose(a.slug, compose, await this.envMap(id)); patch.composeEnc = this.secrets.encrypt(compose); }
     if (gitToken !== undefined) patch.gitTokenEnc = gitToken ? this.secrets.encrypt(gitToken) : null;
     const u = await this.repo.updateApp(id, patch);
+    // domains proxy to the app's port / exposed service, so keep nginx in step with these settings
+    if ('port' in rest || 'routeService' in rest) await this.nginx.applyIfRouted(actor, id, `settings changed for ${a.name}`);
     await this.audit.record({ actorId: actor, action: 'app.updated', target: id, meta: { ...rest, gitToken, composeChanged: compose !== undefined } });
     return this.view(u, await this.repo.listDeployments(id));
   }
@@ -121,6 +126,7 @@ export class AppsService {
     if (a.status === 'deploying') throw new ConflictException('A deployment is in progress; wait for it to finish');
     if (a.sourceType === 'compose') await viaAgent(() => this.agent.removeStack(stackName(a.slug), volumes)).catch((e) => { if (!(e instanceof Error && /not found/i.test(e.message))) throw e; });
     else for (const d of await this.repo.listDeployments(id)) if (d.containerName && d.status !== 'failed') await this.agent.removeContainer(d.containerName).catch(() => {});
+    await this.nginx.detachApp(actor, id);
     await this.repo.deleteApp(id);
     await this.audit.record({ actorId: actor, action: 'app.deleted', target: id, meta: { name: a.name, volumes } });
   }

@@ -166,11 +166,11 @@ function EnvTab({ id, canEdit, compose }: { id: string; canEdit: boolean; compos
 }
 
 function SettingsTab({ app, canEdit, onSaved }: { app: AppView; canEdit: boolean; onSaved(): void }) {
-  const init = { port: app.port?.toString() ?? '', hostPort: app.hostPort?.toString() ?? '', memoryMb: app.memoryMb?.toString() ?? '', cpus: app.cpus?.toString() ?? '', restart: app.restart, image: app.image ?? '', gitBranch: app.gitBranch ?? '', gitToken: '' };
+  const init = { routeService: app.routeService ?? '', port: app.port?.toString() ?? '', hostPort: app.hostPort?.toString() ?? '', memoryMb: app.memoryMb?.toString() ?? '', cpus: app.cpus?.toString() ?? '', restart: app.restart, image: app.image ?? '', gitBranch: app.gitBranch ?? '', gitToken: '' };
   const [f, setF] = useState(init); const set = (k: keyof typeof init) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const n = (v: string) => (v.trim() === '' ? null : Number(v));
   const save = useMutation({
-    mutationFn: () => api(`/apps/${app.id}`, { method: 'PATCH', json: { port: n(f.port), hostPort: n(f.hostPort), memoryMb: n(f.memoryMb), cpus: n(f.cpus), restart: f.restart, ...(app.sourceType === 'image' ? { image: f.image.trim() } : {}), ...(app.sourceType === 'git' ? { gitBranch: f.gitBranch.trim() || undefined, ...(f.gitToken ? { gitToken: f.gitToken } : {}) } : {}) } }),
+    mutationFn: () => api(`/apps/${app.id}`, { method: 'PATCH', json: { port: n(f.port), ...(app.sourceType === 'compose' ? { routeService: f.routeService.trim() || undefined } : {}), hostPort: n(f.hostPort), memoryMb: n(f.memoryMb), cpus: n(f.cpus), restart: f.restart, ...(app.sourceType === 'image' ? { image: f.image.trim() } : {}), ...(app.sourceType === 'git' ? { gitBranch: f.gitBranch.trim() || undefined, ...(f.gitToken ? { gitToken: f.gitToken } : {}) } : {}) } }),
     onSuccess: () => { toast.ok('Settings saved. Redeploy to apply.'); setF({ ...f, gitToken: '' }); onSaved(); }, onError: fail,
   });
   return (
@@ -181,6 +181,9 @@ function SettingsTab({ app, canEdit, onSaved }: { app: AppView; canEdit: boolean
       {app.sourceType === 'git' && <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm font-medium">Branch<input className="input mt-1" value={f.gitBranch} onChange={set('gitBranch')} disabled={!canEdit} /></label>
         <label className="block text-sm font-medium">Access token <span className="font-normal text-mute">{app.hasGitToken ? '(set; enter a new one to replace)' : '(none)'}</span><input className="input mt-1" type="password" autoComplete="off" value={f.gitToken} onChange={set('gitToken')} disabled={!canEdit} /></label></div>}
+      {app.sourceType === 'compose' && <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block text-sm font-medium">Service to expose <span className="font-normal text-mute">(for domains)</span><input className="input mt-1" placeholder="web" value={f.routeService} onChange={set('routeService')} disabled={!canEdit} /></label>
+        <label className="block text-sm font-medium">Its container port<input className="input mt-1" type="number" min={1} max={65535} placeholder="80" value={f.port} onChange={set('port')} disabled={!canEdit} /></label></div>}
       {app.sourceType !== 'compose' && <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm font-medium">Container port<input className="input mt-1" type="number" min={1} max={65535} value={f.port} onChange={set('port')} disabled={!canEdit} /></label>
         <label className="block text-sm font-medium">Fixed host port<input className="input mt-1" type="number" min={1024} max={65535} placeholder="random" value={f.hostPort} onChange={set('hostPort')} disabled={!canEdit} /></label>

@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Box, Boxes, Database, Globe, GitBranch, HardDrive, History, Image as ImageIcon, KeyRound, LayoutDashboard, LockKeyhole, LogOut, Mail, MailOpen, Moon, Network, Rocket, ShieldCheck, Sun, Users, Workflow, type LucideIcon } from 'lucide-react';
+import { Box, Boxes, Database, Globe, GitBranch, HardDrive, History, Image as ImageIcon, KeyRound, LayoutDashboard, Server, LockKeyhole, LogOut, Mail, MailOpen, Moon, Network, Rocket, ShieldCheck, Sun, Users, Workflow, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -12,7 +12,7 @@ const ICONS: Record<string, LucideIcon> = {
   '/': LayoutDashboard, '/apps': Rocket, '/git': GitBranch, '/deployments': History, '/pipelines': Workflow,
   '/docker/containers': Boxes, '/docker/images': ImageIcon, '/docker/volumes': HardDrive, '/databases': Database,
   '/domains': Globe, '/dns': Network, '/ssl': LockKeyhole, '/mail/mailboxes': Mail, '/mail/webmail': MailOpen,
-  '/settings/users': Users, '/settings/registries': KeyRound,
+  '/nginx': Server, '/settings/users': Users, '/settings/registries': KeyRound,
 };
 const iconFor = (href: string) => ICONS[href] ?? Box;
 

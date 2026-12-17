@@ -4,6 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import { AGENT, APP_REPO, SECRETS } from '../infra/tokens';
 import type { SecretService } from '../secrets/secret.service';
 import { stackName } from './apps.service';
+import { APPS_NETWORK, appAlias } from '../domains/nginx.service';
 import { RegistriesService } from './registries.service';
 import type { AppRecord, AppRepo, DeploymentRecord, Snapshot } from './types';
 
@@ -134,6 +135,8 @@ export class DeployService implements OnModuleInit {
         ports: snap.port ? [{ container: snap.port, host: snap.hostPort ?? 0 }] : [],
         ...(snap.memoryMb ? { memoryMb: snap.memoryMb } : {}), ...(snap.cpus ? { cpus: snap.cpus } : {}),
         labels: { 'panel.app': app0.id, 'panel.deployment': dep.id },
+        // reachable by the public nginx under a stable name that every new version takes over
+        network: APPS_NETWORK, aliases: [appAlias(app0.slug)],
       };
       // A fixed host port cannot be shared by two containers: free it first, restore the old version on failure.
       if (snap.hostPort && prevLive?.containerName) { await out(`Stopping previous version to free port ${snap.hostPort}`); await this.agent.containerAction(prevLive.containerName, 'stop'); prevStopped = true; }
@@ -202,7 +205,7 @@ export class DeployService implements OnModuleInit {
       if (!v.ok) throw new Error(`Compose file rejected: ${v.errors.slice(0, 8).join('; ')}`);
       await out(`Services: ${v.services.map((s) => `${s.name} (${s.image})`).join(', ')}`);
       await this.repo.updateDeployment(depId, { status: 'starting', imageRef: `compose:${project}`, containerName: project });
-      const r = await this.agent.deployStack(project, { compose, env, appId: app.id, pull, registries }, out);
+      const r = await this.agent.deployStack(project, { compose, env, appId: app.id, pull, registries, ...(app.routeService ? { route: { service: app.routeService, alias: appAlias(app.slug) } } : {}) }, out);
       if (!r.ok) throw new Error(r.error ?? 'docker compose failed');
       await out('Waiting for all services to become healthy');
       const health = await this.waitStackHealthy(project);
@@ -222,7 +225,7 @@ export class DeployService implements OnModuleInit {
         await out('Restoring the previous version');
         try {
           const old = await this.stackInputs(prevLive.snapshot);
-          const rr = await this.agent.deployStack(project, { ...old, appId: app.id, pull: false, registries: await this.registries.auths() }, out);
+          const rr = await this.agent.deployStack(project, { ...old, appId: app.id, pull: false, registries: await this.registries.auths(), ...(app.routeService ? { route: { service: app.routeService, alias: appAlias(app.slug) } } : {}) }, out);
           await out(rr.ok ? 'Previous version restored' : `Could not restore the previous version: ${rr.error ?? 'unknown error'}`);
         } catch (er) { await out(`Could not restore the previous version: ${(er as Error).message}`); }
       } else {

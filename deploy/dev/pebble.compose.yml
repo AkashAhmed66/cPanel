@@ -1,0 +1,21 @@
+# DEV/TEST ONLY: a local ACME CA (Pebble) so Let's Encrypt issuance and renewal can be tried without a public domain.
+#   docker compose -f docker-compose.yml -f deploy/dev/pebble.compose.yml up -d
+# Pebble validates HTTP-01 on port 80 of whatever the test DNS server (challtestsrv) returns for the domain, so point
+# the test domain at the nginx container's IP (see deploy/dev/README.md). Certificates it issues are valid for 20 days,
+# which is inside the 30-day renewal window, so the renewal scheduler picks them up immediately.
+services:
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:latest
+    command: ["-config", "/test/config/pebble-config.json", "-dnsserver", "challtestsrv:8053"]
+    environment: { PEBBLE_VA_NOSLEEP: "1", PEBBLE_VA_ALWAYS_VALID: "0" }
+    volumes: ["./deploy/dev/pebble/pebble-config.json:/test/config/pebble-config.json:ro"]
+    networks: [panel]
+  challtestsrv:
+    image: ghcr.io/letsencrypt/pebble-challtestsrv:latest
+    command: ["-defaultIPv6", "", "-defaultIPv4", ""]
+    networks: [panel]
+  api:
+    environment: { ACME_DIRECTORY_URL: "https://pebble:14000/dir", ACME_EMAIL: "ops@example.org" }
+  agent:
+    environment: { LEGO_CA_CERTIFICATES: "/etc/pebble/pebble.minica.pem" }
+    volumes: ["./deploy/dev/pebble/pebble.minica.pem:/etc/pebble/pebble.minica.pem:ro"]

@@ -12,6 +12,7 @@ import (
 	"strconv"
 
 	"github.com/panel/agent/internal/docker"
+	"github.com/panel/agent/internal/edge"
 	"github.com/panel/agent/internal/metrics"
 	"github.com/panel/agent/internal/stack"
 	"github.com/panel/agent/internal/validate"
@@ -19,7 +20,8 @@ import (
 
 type Config struct {
 	Token  string
-	Stacks stack.Runner // nil disables compose stack endpoints
+	Stacks stack.Runner  // nil disables compose stack endpoints
+	Edge   *edge.Manager // nil disables nginx/certificate endpoints
 }
 
 type Metrics interface {
@@ -35,14 +37,15 @@ type Docker interface {
 }
 
 type srv struct {
-	d   docker.API
-	dep docker.Deployer
-	m   Metrics
-	st  stack.Runner
+	d    docker.API
+	dep  docker.Deployer
+	m    Metrics
+	st   stack.Runner
+	edge *edge.Manager
 }
 
 func New(cfg Config, d Docker, m Metrics) http.Handler {
-	s := &srv{d: d, dep: d, m: m, st: cfg.Stacks}
+	s := &srv{d: d, dep: d, m: m, st: cfg.Stacks, edge: cfg.Edge}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /v1/metrics", s.metrics)
@@ -58,6 +61,7 @@ func New(cfg Config, d Docker, m Metrics) http.Handler {
 	mux.HandleFunc("POST /v1/builds/git", s.buildGit)
 	mux.HandleFunc("POST /v1/registries/check", s.checkRegistry)
 	s.stackRoutes(mux)
+	s.edgeRoutes(mux)
 	return auth(cfg.Token, mux)
 }
 
@@ -183,4 +187,13 @@ func (s *srv) logs(w http.ResponseWriter, r *http.Request) {
 	defer rc.Close()
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_, _ = io.Copy(w, rc)
+}
+
+// id2 validates a container reference passed in a JSON body (path-based ones use s.id).
+func (s *srv) id2(w http.ResponseWriter, id string) error {
+	if err := validate.ContainerRef(id); err != nil {
+		writeErr(w, 400, err.Error())
+		return err
+	}
+	return nil
 }

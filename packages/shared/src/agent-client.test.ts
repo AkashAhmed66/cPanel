@@ -11,6 +11,10 @@ beforeAll(async () => {
     if (req.url === '/v1/containers/ghost/stop') { res.statusCode = 404; return res.end('{"error":"not found"}'); }
     if (req.url === '/v1/containers/web/start') { res.statusCode = 204; return res.end(); }
     if (req.url === '/v1/containers/web/logs?tail=10') return res.end('l1\nl2\n');
+    if (req.url === '/v1/nginx/sites' && req.method === 'PUT') { let b = ''; req.on('data', (c) => (b += c)); return req.on('end', () => { if (b.includes('INVALID')) { res.statusCode = 422; return res.end('{"error":"nginx rejected the configuration","output":"emerg: unknown directive"}'); } res.setHeader('content-type', 'application/json'); res.end('{"ok":true,"output":"syntax is ok"}'); }); }
+    if (req.url === '/v1/nginx/logs?kind=access&tail=3&domain=a.example.com') return res.end('GET / 200\n');
+    if (req.url === '/v1/acme/issue') { res.setHeader('content-type', 'application/json'); return res.end('{"fullchain":"F","privkey":"K","account":{"email":"a@b.co","keyPem":"P","registration":"{}"}}'); }
+    if (req.url === '/v1/networks/attach') { res.statusCode = 204; return res.end(); }
     if (req.url === '/v1/registries/check') { let b = ''; req.on('data', (c) => (b += c)); return req.on('end', () => { if (JSON.parse(b).password === 'bad') { res.statusCode = 400; return res.end('{"error":"registry login failed: unauthorized"}'); } res.end('{"ok":true}'); }); }
     if (req.url === '/v1/stacks/validate') { res.setHeader('content-type', 'application/json'); return res.end('{"ok":true,"errors":[],"services":[{"name":"web","image":"nginx","ports":[]}]}'); }
     if (req.url === '/v1/stacks/panel-blog/up') { res.write('Container started\n'); return res.end('\n@@RESULT {"ok":true}\n'); }
@@ -75,5 +79,18 @@ describe('AgentClient', () => {
     const m = seen.length;
     await expect(c.stackStatus('cpanel')).rejects.toThrow(/invalid stack/i); await expect(c.removeStack('panel-a;b')).rejects.toThrow();
     expect(seen.length).toBe(m); expect(m).toBeGreaterThan(n);
+  });
+  it('applies nginx configs and surfaces nginx diagnostics on rejection', async () => {
+    const c = new AgentClient(base, 't');
+    await expect(c.applyNginx({ 'a.conf': 'server{}' })).resolves.toEqual({ ok: true, output: 'syntax is ok' });
+    const e = await c.applyNginx({ 'a.conf': 'INVALID' }).catch((x) => x);
+    expect(e).toBeInstanceOf(AgentRejectedError); expect(e.detail).toBe('emerg: unknown directive');
+  });
+  it('reads per-domain logs, issues certificates and attaches networks (refusing unsafe container ids)', async () => {
+    const c = new AgentClient(base, 't');
+    expect(await c.nginxLogs('access', 'a.example.com', 3)).toBe('GET / 200\n');
+    expect((await c.issueCert({ domains: ['a.example.com'], email: 'a@b.co', directoryUrl: 'https://x/dir' })).account.email).toBe('a@b.co');
+    await expect(c.attachNetwork('app-x-1', 'panel-apps', 'app-x')).resolves.toBeUndefined();
+    const n = seen.length; await expect(c.attachNetwork('a;b', 'panel-apps', 'x')).rejects.toThrow(/invalid/i); expect(seen.length).toBe(n);
   });
 });

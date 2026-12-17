@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/panel/agent/internal/docker"
+	"github.com/panel/agent/internal/edge"
 	"github.com/panel/agent/internal/metrics"
 	"github.com/panel/agent/internal/server"
 	"github.com/panel/agent/internal/stack"
@@ -25,7 +26,18 @@ func main() {
 	if err != nil {
 		log.Fatalf("docker: %v", err)
 	}
-	s := &http.Server{Addr: addr, Handler: server.New(server.Config{Token: token, Stacks: &stack.ExecRunner{}}, eng, metrics.NewCollector()), ReadHeaderTimeout: 10 * time.Second}
+	mgr := &edge.Manager{
+		SitesDir: env("NGINX_SITES_DIR", "/etc/panel-nginx/sites"), CertsDir: env("NGINX_CERTS_DIR", "/etc/panel-nginx/certs"),
+		WebrootDir: env("ACME_WEBROOT", "/var/www/acme"), LogDir: env("NGINX_LOG_DIR", "/var/log/nginx"), Nginx: &docker.NginxCtl{E: eng},
+	}
+	s := &http.Server{Addr: addr, Handler: server.New(server.Config{Token: token, Stacks: &stack.ExecRunner{}, Edge: mgr}, eng, metrics.NewCollector()), ReadHeaderTimeout: 10 * time.Second}
 	log.Printf("agent listening on %s", addr)
 	log.Fatal(s.ListenAndServe())
+}
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
 }
