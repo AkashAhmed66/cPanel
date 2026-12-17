@@ -5,6 +5,8 @@ import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { ErrorFilter } from './common/error.filter';
 import { parseEnv } from './config/env';
+import { PRISMA } from './infra/tokens';
+import { seedRoles } from './infra/prisma.repos';
 
 async function bootstrap() {
   const env = parseEnv(process.env);
@@ -13,6 +15,7 @@ async function bootstrap() {
   app.use(cookieParser());
   app.useGlobalFilters(new ErrorFilter());
   SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, new DocumentBuilder().setTitle('Panel API').setVersion('0.1').build()));
+  await seedRoles(app.get(PRISMA));
   await app.listen(env.PORT);
 }
 bootstrap();

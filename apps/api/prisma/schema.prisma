@@ -1,0 +1,58 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Role {
+  name        String   @id
+  permissions String[]
+  users       User[]
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  passwordHash  String
+  roleName      String
+  role          Role     @relation(fields: [roleName], references: [name])
+  disabled      Boolean  @default(false)
+  totpEnabled   Boolean  @default(false)
+  totpSecretEnc String?
+  recoveryHashes String[]
+  createdAt     DateTime @default(now())
+  auditLogs     AuditLog[]
+  apiTokens     ApiToken[]
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action    String
+  target    String?
+  meta      Json     @default("{}")
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+  @@index([action])
+}
+
+model ApiToken {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  tokenHash  String    @unique
+  scopes     String[]
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+model SystemSetting {
+  key       String   @id
+  valueEnc  String
+  updatedAt DateTime @updatedAt
+}

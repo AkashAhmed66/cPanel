@@ -1,1 +1,1 @@
-{ "extends": "../../tsconfig.base.json", "compilerOptions": { "experimentalDecorators": true, "emitDecoratorMetadata": true, "types": ["node"], "noEmit": true }, "include": ["src", "test", "prisma"] }
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "experimentalDecorators": true, "emitDecoratorMetadata": true, "types": ["node", "vitest/globals"], "noEmit": true }, "include": ["src", "test", "prisma"] }

@@ -4,3 +4,6 @@ export const USER_REPO = Symbol('USER_REPO');
 export const ROLE_REPO = Symbol('ROLE_REPO');
 export const AUDIT_STORE = Symbol('AUDIT_STORE');
 export const SECRETS = Symbol('SECRETS');
+export const AGENT = Symbol('AGENT');
+export const METRICS_STORE = Symbol('METRICS_STORE');
+export const PRISMA = Symbol('PRISMA');

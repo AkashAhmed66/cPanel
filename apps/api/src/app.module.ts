@@ -10,13 +10,15 @@ import { TotpService } from './auth/totp.service';
 import { HealthController } from './health.controller';
 import { InfraModule } from './infra/infra.module';
 import { PermissionsGuard } from './rbac/permissions.guard';
+import { ServerController } from './server/server.controller';
+import { DockerController } from './docker/docker.controller';
 import { UsersController } from './users/users.controller';
 import { UsersService } from './users/users.service';
 import { Public } from './rbac/decorators';
 
 @Module({
   imports: [InfraModule],
-  controllers: [HealthController, AuthController, UsersController],
+  controllers: [HealthController, AuthController, UsersController, ServerController, DockerController],
   providers: [AuditService, SessionStore, RateLimiter, TotpService, AuthService, UsersService,
     { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionsGuard }],
 })

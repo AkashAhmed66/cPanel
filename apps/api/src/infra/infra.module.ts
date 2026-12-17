@@ -1,24 +1,27 @@
 import { Global, Module } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
 import Redis from 'ioredis';
-import { parseEnv } from '../config/env';
+import { AgentClient, RedisMetricsStore } from '@panel/shared';
+import { parseEnv, type Env } from '../config/env';
 import { SecretService } from '../secrets/secret.service';
 import { RedisKv } from './kv';
-import { MemoryAuditStore, MemoryRoleRepo, MemoryUserRepo } from './memory.repos';
-import { AUDIT_STORE, ENV, KV, ROLE_REPO, SECRETS, USER_REPO } from './tokens';
+import { PrismaAuditStore, PrismaRoleRepo, PrismaUserRepo } from './prisma.repos';
+import { AGENT, AUDIT_STORE, ENV, KV, METRICS_STORE, PRISMA, ROLE_REPO, SECRETS, USER_REPO } from './tokens';
 
 // Production wiring. Tests override these tokens with in-memory fakes (test/helpers.ts).
-const memory = process.env.PANEL_INFRA === 'memory';
-const user = new MemoryUserRepo(), role = new MemoryRoleRepo(), audit = new MemoryAuditStore();
-
 @Global()
 @Module({
   providers: [
     { provide: ENV, useFactory: () => parseEnv(process.env) },
-    { provide: KV, inject: [ENV], useFactory: (e: ReturnType<typeof parseEnv>) => new RedisKv(new Redis(e.REDIS_URL, { lazyConnect: false })) },
-    { provide: SECRETS, inject: [ENV], useFactory: (e: ReturnType<typeof parseEnv>) => new SecretService(e.MASTER_KEY) },
-    { provide: USER_REPO, useValue: user }, { provide: ROLE_REPO, useValue: role }, { provide: AUDIT_STORE, useValue: audit },
+    { provide: PRISMA, inject: [ENV], useFactory: (e: Env) => new PrismaClient({ datasources: { db: { url: e.DATABASE_URL } } }) },
+    { provide: KV, inject: [ENV], useFactory: (e: Env) => new RedisKv(new Redis(e.REDIS_URL)) },
+    { provide: SECRETS, inject: [ENV], useFactory: (e: Env) => new SecretService(e.MASTER_KEY) },
+    { provide: AGENT, inject: [ENV], useFactory: (e: Env) => new AgentClient(e.AGENT_URL, e.AGENT_TOKEN) },
+    { provide: METRICS_STORE, inject: [ENV], useFactory: (e: Env) => new RedisMetricsStore(new Redis(e.REDIS_URL)) },
+    { provide: USER_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaUserRepo(db) },
+    { provide: ROLE_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaRoleRepo(db) },
+    { provide: AUDIT_STORE, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaAuditStore(db) },
   ],
-  exports: [ENV, KV, SECRETS, USER_REPO, ROLE_REPO, AUDIT_STORE],
+  exports: [ENV, PRISMA, KV, SECRETS, AGENT, METRICS_STORE, USER_REPO, ROLE_REPO, AUDIT_STORE],
 })
 export class InfraModule {}
-void memory;
