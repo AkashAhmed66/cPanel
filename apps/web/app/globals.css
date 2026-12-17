@@ -1,0 +1,9 @@
+@tailwind base; @tailwind components; @tailwind utilities;
+:root { --bg:#fafafa; --panel:#ffffff; --line:#e5e5ea; --fg:#16161a; --mute:#6b6b76; --accent:#5e6ad2; --ok:#2f9e63; --warn:#d99a1f; --bad:#d64545; }
+.dark { --bg:#0e0e11; --panel:#151519; --line:#25252c; --fg:#ececf1; --mute:#8b8b97; --accent:#7c86f0; --ok:#46c183; --warn:#e4b04a; --bad:#ef6767; }
+html, body { background: var(--bg); color: var(--fg); font-family: Inter, ui-sans-serif, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.btn { @apply inline-flex items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-1.5 text-sm hover:bg-line/50 disabled:opacity-50 disabled:cursor-not-allowed; }
+.btn-primary { @apply border-transparent bg-accent text-white hover:opacity-90; }
+.btn-danger { @apply border-transparent bg-bad text-white hover:opacity-90; }
+.input { @apply w-full rounded-md border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent; }
+.card { @apply rounded-lg border border-line bg-panel; }
