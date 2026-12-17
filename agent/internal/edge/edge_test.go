@@ -229,3 +229,36 @@ func TestIssueRequestValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestWildcardNeedsDns01(t *testing.T) {
+	base := IssueRequest{Email: "ops@example.com", DirectoryURL: "https://acme-v02.api.letsencrypt.org/directory"}
+	cases := []struct {
+		domains   []string
+		challenge string
+		ok        bool
+	}{
+		{[]string{"*.example.com", "example.com"}, "dns-01", true},
+		{[]string{"*.example.com"}, "", false},
+		{[]string{"*.example.com"}, "http-01", false},
+		{[]string{"*.localhost"}, "dns-01", false},
+		{[]string{"*.*.example.com"}, "dns-01", false},
+		{[]string{"a*.example.com"}, "dns-01", false},
+		{[]string{"example.com"}, "tls-alpn-01", false},
+		{[]string{"example.com", "www.example.com"}, "http-01", true},
+	}
+	for _, c := range cases {
+		r := base
+		r.Domains, r.Challenge = c.domains, c.challenge
+		if err := r.validate(); (err == nil) != c.ok {
+			t.Errorf("%v/%q: ok=%v err=%v", c.domains, c.challenge, c.ok, err)
+		}
+	}
+}
+
+func TestDns01WithoutPdnsFailsBeforeAnyNetworkCall(t *testing.T) {
+	m, _ := newMgr(t)
+	_, err := m.Issue(IssueRequest{Domains: []string{"*.example.com"}, Email: "ops@example.com", DirectoryURL: "https://127.0.0.1:1/dir", Challenge: "dns-01"})
+	if err == nil || !strings.Contains(err.Error(), "not configured") {
+		t.Fatalf("want a clear configuration error, got %v", err)
+	}
+}

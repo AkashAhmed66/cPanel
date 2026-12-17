@@ -1,14 +1,13 @@
 # Dev/test helpers
 
-`pebble.compose.yml` adds a local ACME test CA (Pebble) so Let's Encrypt issuance can be exercised end to end:
+`pebble.compose.yml` adds a local ACME test CA (Pebble) wired to the panel's own PowerDNS:
 
     docker compose -f docker-compose.yml -f deploy/dev/pebble.compose.yml up -d
 
-Then make the test domain resolve (inside Docker) to the nginx container and mark it verified:
+1. In the panel, create a DNS zone for a test domain (for example `acme-demo.test`) and add an `A` record pointing at the
+   nginx container (`docker inspect cpanel-nginx-1` -> IP on `cpanel_panel`).
+2. Add the domain under Domains and mark it verified (the panel's TXT ownership check uses the system resolver, so for this
+   local test set `status='verified'` in the database).
+3. Issue a certificate: HTTP-01 for the name, or DNS-01 / wildcard (the agent publishes the TXT record in PowerDNS).
 
-    NGINX_IP=$(docker inspect cpanel-nginx-1 --format '{{(index .NetworkSettings.Networks "cpanel_panel").IPAddress}}')
-    docker compose exec -T challtestsrv sh -c "echo skip"   # challtestsrv management API is on :8055
-    curl -d "{\"host\":\"acme-demo.example.org\",\"addresses\":[\"$NGINX_IP\"]}" http://<challtestsrv-ip>:8055/add-a
-
-The panel's own TXT ownership check uses the system resolver, so for this local test set the domain's status to `verified`
-directly in the database. Do not use this file in production.
+Do not use this file in production.

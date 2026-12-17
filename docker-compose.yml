@@ -11,6 +11,8 @@ x-env: &env
   AGENT_TOKEN: ${AGENT_TOKEN:-dev-only-agent-token-change-me-0123456789}
   PORT: "4000"
   COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  PDNS_API_URL: http://pdns:8081
+  PDNS_API_KEY: ${PDNS_API_KEY:-dev-only-pdns-api-key-change-me-0123456789}
   ACME_DIRECTORY_URL: ${ACME_DIRECTORY_URL:-}
   ACME_STAGING: ${ACME_STAGING:-}
   ACME_EMAIL: ${ACME_EMAIL:-}
@@ -37,6 +39,31 @@ services:
     volumes: [redisdata:/data]
     networks: [panel]
     healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 20 }
+  pdns-db:
+    image: postgres:16
+    restart: "no"
+    environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-panel-dev-password}" }
+    entrypoint: ["sh", "/init-db.sh"]
+    volumes: ["./deploy/pdns/init-db.sh:/init-db.sh:ro", "./deploy/pdns/schema.pgsql.sql:/schema.sql:ro"]
+    networks: [panel]
+    depends_on: { postgres: { condition: service_healthy } }
+  # Authoritative DNS server (PowerDNS, Postgres backend). The HTTP API stays on the internal network; only DNS is published.
+  pdns:
+    image: powerdns/pdns-auth-49:latest
+    restart: unless-stopped
+    environment: { PDNS_AUTH_API_KEY: "${PDNS_API_KEY:-dev-only-pdns-api-key-change-me-0123456789}" }
+    command:
+      - --launch=gpgsql
+      - --gpgsql-host=postgres
+      - --gpgsql-dbname=pdns
+      - --gpgsql-user=panel
+      - --gpgsql-password=${POSTGRES_PASSWORD:-panel-dev-password}
+      - --default-soa-edit=INCEPTION-INCREMENT
+      - --default-ttl=3600
+    volumes: ["./deploy/pdns/pdns.conf:/etc/powerdns/pdns.conf:ro"]
+    ports: ["${PANEL_DNS_PORT:-5300}:53/udp", "${PANEL_DNS_PORT:-5300}:53/tcp"]
+    networks: [panel]
+    depends_on: { pdns-db: { condition: service_completed_successfully } }
   agent:
     build: { context: ., dockerfile: deploy/Dockerfile.agent }
     restart: unless-stopped
@@ -47,7 +74,7 @@ services:
       - acme-webroot:/var/www/acme
       - nginx-logs:/var/log/nginx:ro
     # ACME_CA_CERTS: optional extra CA bundle for private/test ACME servers (e.g. Pebble)
-    environment: { AGENT_TOKEN: "${AGENT_TOKEN:-dev-only-agent-token-change-me-0123456789}", AGENT_ADDR: "0.0.0.0:7788", LEGO_CA_CERTIFICATES: "${ACME_CA_CERTS:-}" }
+    environment: { AGENT_TOKEN: "${AGENT_TOKEN:-dev-only-agent-token-change-me-0123456789}", AGENT_ADDR: "0.0.0.0:7788", LEGO_CA_CERTIFICATES: "${ACME_CA_CERTS:-}", PDNS_API_URL: "http://pdns:8081", PDNS_API_KEY: "${PDNS_API_KEY:-dev-only-pdns-api-key-change-me-0123456789}", ACME_DNS_RESOLVERS: "${ACME_DNS_RESOLVERS:-}" }
     networks: [panel]
     healthcheck: { test: ["CMD-SHELL", "wget -q -O /dev/null --header=\"Authorization: Bearer $$AGENT_TOKEN\" http://127.0.0.1:7788/v1/health"], interval: 10s, timeout: 3s, retries: 10 }
   migrate:
@@ -72,6 +99,7 @@ services:
       bootstrap: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
       agent: { condition: service_healthy }
+      pdns: { condition: service_started }
     healthcheck: { test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:4000/api/health"], interval: 10s, timeout: 5s, retries: 12, start_period: 20s }
   worker:
     <<: *app

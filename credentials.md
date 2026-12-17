@@ -15,8 +15,9 @@ Created automatically on first `docker compose up` by the `bootstrap` service. I
 | Postgres | user `panel`, password `panel-dev-password`, db `panel` |
 | Redis | no password, internal network only |
 | Agent token | `dev-only-agent-token-change-me-0123456789` |
+| PowerDNS API key | `dev-only-pdns-api-key-change-me-0123456789` (internal; the DNS server itself is on port `5300` locally, 53 on a server) |
 
 ## Change them
-Override any of these via environment variables or a `.env` file next to `docker-compose.yml`: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (min 10 chars), `POSTGRES_PASSWORD`, `SESSION_SECRET` (min 32), `MASTER_KEY` (32 bytes base64), `AGENT_TOKEN` (min 16), `PANEL_HTTP_PORT`. The admin password only applies on first start; to reset everything: `docker compose down -v`.
+Override any of these via environment variables or a `.env` file next to `docker-compose.yml`: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (min 10 chars), `POSTGRES_PASSWORD`, `SESSION_SECRET` (min 32), `MASTER_KEY` (32 bytes base64), `AGENT_TOKEN` (min 16), `PDNS_API_KEY` (min 16), `PANEL_DNS_PORT`, `PANEL_HTTPS_PORT`, `PANEL_PUBLIC_IP`, `ACME_EMAIL`, `ACME_STAGING`, `PANEL_HTTP_PORT`. The admin password only applies on first start; to reset everything: `docker compose down -v`.
 
 **Do not expose these defaults on a public server.** For one, use `deploy/install.sh`, which generates random secrets and a random admin password.

@@ -3,7 +3,8 @@ import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { AppModule } from '../src/app.module';
 import { ErrorFilter } from '../src/common/error.filter';
-import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE } from '../src/infra/tokens';
+import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY } from '../src/infra/tokens';
+import { FakePdns } from './fake-pdns';
 import { MemoryDomainRepo } from '../src/infra/domain.repos';
 import { makeCert } from './certs';
 import { MemoryAppRepo } from '../src/infra/apps.repos';
@@ -54,8 +55,10 @@ export class FakeAgent {
   async putCert(domain: string, fullchain: string, privkey: string) { this.guard(); if (this.putCertError) throw new AgentRejectedError(this.putCertError); this.certFiles.set(domain, { fullchain, privkey }); }
   async deleteCert(domain: string) { this.guard(); this.certFiles.delete(domain); this.certsDeleted.push(domain); }
   async selfSignedCert(domains: string[], days = 365) { this.guard(); return { ...(await makeCert(domains, days)), notAfter: '' }; }
+  acmeErrorOnce?: string;
   async issueCert(req: any) {
     this.guard(); this.acmeCalls.push(req); if (this.acmeError) throw new AgentRejectedError(this.acmeError);
+    if (this.acmeErrorOnce) { const m = this.acmeErrorOnce; this.acmeErrorOnce = undefined; throw new AgentRejectedError(m); }
     return { ...(await makeCert(req.domains, this.acmeDays)), account: { email: req.email, keyPem: 'ACCOUNT-KEY', registration: '{"uri":"https://acme/acct/1"}' } };
   }
   async revokeCert(req: any) { this.guard(); if (this.revokeError) throw new AgentRejectedError(this.revokeError); this.revoked.push(req); }
@@ -91,18 +94,22 @@ export async function makeApp() {
   const metrics = new MemoryMetricsStore();
   const appRepo = new MemoryAppRepo();
   const domainRepo = new MemoryDomainRepo();
+  const pdns = new FakePdns();
+  // what each DNS server answers, keyed "server|name|type"; unset means "no such record"
+  const answers = new Map<string, string[] | Error>();
+  const dnsQuery = async (server: string, name: string, type: string) => { const a = answers.get(`${server}|${name}|${type}`); if (a instanceof Error) throw a; return a ?? []; };
   const dns = { records: new Map<string, string[][]>(), async resolveTxt(n: string) { const r = this.records.get(n); if (!r) { const e: any = new Error('queryTxt ENOTFOUND'); e.code = 'ENOTFOUND'; throw e; } return r; } };
   const probe = { status: 200, down: false, fn: async (_host: string) => { if (probe.down) throw new Error('ECONNREFUSED'); return { status: probe.status, ms: 4 }; } };
   const mod = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ENV).useValue(env).overrideProvider(KV).useValue(kv)
     .overrideProvider(USER_REPO).useValue(users).overrideProvider(ROLE_REPO).useValue(roles)
-    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).overrideProvider(DOMAIN_REPO).useValue(domainRepo).overrideProvider(DNS_RESOLVER).useValue(dns).overrideProvider(PROXY_PROBE).useValue(probe.fn).compile();
-  const app = mod.createNestApplication();
-  app.setGlobalPrefix('api'); app.use(cookieParser()); app.useGlobalFilters(new ErrorFilter());
+    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).overrideProvider(DOMAIN_REPO).useValue(domainRepo).overrideProvider(DNS_RESOLVER).useValue(dns).overrideProvider(PDNS).useValue(pdns).overrideProvider(DNS_QUERY).useValue(dnsQuery).overrideProvider(PROXY_PROBE).useValue(probe.fn).compile();
+  const app = mod.createNestApplication<import('@nestjs/platform-express').NestExpressApplication>();
+  app.setGlobalPrefix('api'); app.useBodyParser('json', { limit: '3mb' }); app.use(cookieParser()); app.useGlobalFilters(new ErrorFilter());
   await app.init();
   const deploy = app.get(DeployService); deploy.opts = { attempts: 3, intervalMs: 1, stableMs: 0, maxConcurrent: 2 };
   const secrets = new SecretService(env.MASTER_KEY);
   const seed = async (email: string, password: string, role: any) =>
     users.create({ email, passwordHash: await hashPassword(password), role, disabled: false, totpEnabled: false, totpSecretEnc: null, recoveryHashes: [] });
-  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy, domainRepo, dns, probe };
+  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy, domainRepo, dns, probe, pdns, answers };
 }

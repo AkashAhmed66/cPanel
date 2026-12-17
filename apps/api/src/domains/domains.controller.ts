@@ -19,7 +19,9 @@ export class DomainsController {
   @Delete('domains/:id') @RequirePermission('domains:manage') async remove(@Param('id') id: string, @Req() req: any) { await this.domains.remove(req.user.id, id); return { ok: true }; }
   @Post('domains/:id/verify') @HttpCode(200) @RequirePermission('domains:manage') verify(@Param('id') id: string, @Req() req: any) { return this.domains.verify(req.user.id, id); }
   @Put('domains/:id/app') @RequirePermission('domains:manage') assign(@Param('id') id: string, @Body() b: unknown, @Req() req: any) { return this.domains.assign(req.user.id, id, parse(z.object({ appId: z.string().nullable() }), b).appId); }
-  @Patch('domains/:id') @RequirePermission('domains:manage') update(@Param('id') id: string, @Body() b: unknown, @Req() req: any) { return this.domains.update(req.user.id, id, parse(z.object({ forceHttps: z.boolean().optional(), options: optionsSchema.optional() }), b)); }
+  @Patch('domains/:id') @RequirePermission('domains:manage') update(@Param('id') id: string, @Body() b: unknown, @Req() req: any) { return this.domains.update(req.user.id, id, parse(z.object({ forceHttps: z.boolean().optional(), options: optionsSchema.optional(), aliases: z.array(z.string().max(253)).max(10).optional() }), b)); }
+  @Put('domains/:id/panel') @RequirePermission('settings:manage') panel(@Param('id') id: string, @Body() b: unknown, @Req() req: any) { return this.domains.setPanel(req.user.id, id, parse(z.object({ enabled: z.boolean() }), b).enabled); }
+  @Post('domains/:id/dns-assist') @HttpCode(200) @RequirePermission('domains:manage') dnsAssist(@Param('id') id: string, @Body() b: unknown, @Req() req: any) { return this.domains.dnsAssist(req.user.id, id, parse(z.object({ ip: z.string().max(64).optional() }), b ?? {}).ip); }
   @Get('domains/:id/health') @RequirePermission('domains:view') health(@Param('id') id: string) { return this.domains.health(id, this.probe); }
 
   // custom nginx snippet: edit = draft, approve = go live (settings:manage)
@@ -28,7 +30,9 @@ export class DomainsController {
   @Post('domains/:id/snippet/approve') @HttpCode(200) @RequirePermission('settings:manage') approve(@Param('id') id: string, @Req() req: any) { return this.domains.approveSnippet(req.user.id, id); }
 
   @Post('domains/:id/certificate') @HttpCode(201) @RequirePermission('domains:manage')
-  issue(@Param('id') id: string, @Body() b: unknown, @Req() req: any) { return this.certs.issue(req.user.id, req.user.email, id, parse(z.object({ type: z.enum(['acme', 'selfsigned']) }), b).type); }
+  issue(@Param('id') id: string, @Body() b: unknown, @Req() req: any) { const x = parse(z.object({ type: z.enum(['acme', 'selfsigned']), method: z.enum(['http-01', 'dns-01']).optional(), wildcard: z.boolean().optional() }), b); return this.certs.issue(req.user.id, req.user.email, id, x.type, { method: x.method, wildcard: x.wildcard }); }
+  @Post('domains/:id/certificate/use') @HttpCode(200) @RequirePermission('domains:manage')
+  useCert(@Param('id') id: string, @Body() b: unknown, @Req() req: any) { return this.certs.use(req.user.id, id, parse(z.object({ certificateId: z.string() }), b).certificateId); }
   @Post('domains/:id/certificate/import') @HttpCode(201) @RequirePermission('domains:manage')
   import(@Param('id') id: string, @Body() b: unknown, @Req() req: any) { const x = parse(z.object({ fullchain: z.string().min(50).max(100_000), privkey: z.string().min(20).max(20_000) }), b); return this.certs.importCustom(req.user.id, id, x.fullchain, x.privkey); }
 

@@ -38,13 +38,13 @@ export class MemoryDomainRepo implements DomainRepo {
   async listDomains() { return [...this.domains.values()].reverse(); }
   async getDomain(id: string) { return this.domains.get(id) ?? null; }
   async findDomainByName(name: string) { return [...this.domains.values()].find((d) => d.name === name) ?? null; }
-  async createDomain(d: any) { const r: DomainRecord = { id: randomUUID(), name: d.name, status: d.status, verifyToken: d.verifyToken, verifiedAt: d.status === 'verified' ? new Date() : null, appId: null, forceHttps: true, options: {}, customSnippet: null, customApproved: false, certificateId: null, createdAt: new Date() }; this.domains.set(r.id, r); return r; }
+  async createDomain(d: any) { const r: DomainRecord = { id: randomUUID(), name: d.name, status: d.status, verifyToken: d.verifyToken, verifiedAt: d.status === 'verified' ? new Date() : null, appId: null, forceHttps: true, options: {}, customSnippet: null, customApproved: false, certificateId: null, createdAt: new Date(), aliases: [], isPanel: false }; this.domains.set(r.id, r); return r; }
   async updateDomain(id: string, patch: any) { const r = { ...this.domains.get(id)!, ...patch }; this.domains.set(id, r); return r; }
   async deleteDomain(id: string) { this.domains.delete(id); }
   async clearAppDomains(appId: string) { for (const [k, d] of this.domains) if (d.appId === appId) this.domains.set(k, { ...d, appId: null }); }
   async listCerts() { return [...this.certs.values()].sort((a, b) => a.notAfter.getTime() - b.notAfter.getTime()); }
   async getCert(id: string) { return this.certs.get(id) ?? null; }
-  async createCert(c: any) { const r: CertRecord = { lastRenewAt: null, lastRenewError: null, status: 'active', ...c, id: randomUUID(), createdAt: new Date() }; this.certs.set(r.id, r); return r; }
+  async createCert(c: any) { const r: CertRecord = { lastRenewAt: null, lastRenewError: null, status: 'active', method: 'http-01', ...c, id: randomUUID(), createdAt: new Date() }; this.certs.set(r.id, r); return r; }
   async updateCert(id: string, patch: any) { const r = { ...this.certs.get(id)!, ...patch }; this.certs.set(id, r); return r; }
   async deleteCert(id: string) { this.certs.delete(id); }
   async listVersions() { return [...this.versions.values()].sort((a, b) => b.number - a.number); }

@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/panel/agent/internal/docker"
@@ -29,6 +30,7 @@ func main() {
 	mgr := &edge.Manager{
 		SitesDir: env("NGINX_SITES_DIR", "/etc/panel-nginx/sites"), CertsDir: env("NGINX_CERTS_DIR", "/etc/panel-nginx/certs"),
 		WebrootDir: env("ACME_WEBROOT", "/var/www/acme"), LogDir: env("NGINX_LOG_DIR", "/var/log/nginx"), Nginx: &docker.NginxCtl{E: eng},
+		Pdns: &edge.PdnsConfig{URL: os.Getenv("PDNS_API_URL"), Key: os.Getenv("PDNS_API_KEY"), Resolvers: splitList(os.Getenv("ACME_DNS_RESOLVERS"))},
 	}
 	s := &http.Server{Addr: addr, Handler: server.New(server.Config{Token: token, Stacks: &stack.ExecRunner{}, Edge: mgr}, eng, metrics.NewCollector()), ReadHeaderTimeout: 10 * time.Second}
 	log.Printf("agent listening on %s", addr)
@@ -40,4 +42,14 @@ func env(k, def string) string {
 		return v
 	}
 	return def
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

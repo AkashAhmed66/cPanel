@@ -9,6 +9,6 @@ describe('domainTone', () => {
     expect(domainTone({ status: 'pending', appId: null, certificate: null })).toBe('bg-warn');
     expect(domainTone({ status: 'verified', appId: null, certificate: null })).toBe('bg-mute');
     expect(domainTone({ status: 'verified', appId: 'a', certificate: null })).toBe('bg-warn');
-    expect(domainTone({ status: 'verified', appId: 'a', certificate: { id: 'c', kind: 'acme', issuer: '', notAfter: '', daysLeft: 50, status: 'active', autoRenew: true } })).toBe('bg-ok');
+    expect(domainTone({ status: 'verified', appId: 'a', certificate: { id: 'c', kind: 'acme', method: 'http-01', names: ['a.com'], issuer: '', notAfter: '', daysLeft: 50, status: 'active', autoRenew: true } })).toBe('bg-ok');
   });
 });

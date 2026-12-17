@@ -14,6 +14,7 @@ SESSION_SECRET=$(rand 64 64)
 MASTER_KEY=$(openssl rand -base64 32)
 AGENT_URL=http://agent:7788
 AGENT_TOKEN=$TOKEN
+PDNS_API_KEY=$(rand 48 48)
 PORT=4000
 # Set to true once the panel is served over HTTPS
 COOKIE_SECURE=false

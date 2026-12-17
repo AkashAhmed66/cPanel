@@ -8,7 +8,8 @@ import { AGENT, APP_REPO, DNS_RESOLVER, DOMAIN_REPO, ENV } from '../infra/tokens
 import type { Env } from '../config/env';
 import type { AppRecord, AppRepo } from '../apps/types';
 import { APPS_NETWORK, appAlias, NginxService } from './nginx.service';
-import { checkSnippet, DOMAIN_RE, isLocalDomain } from './nginx.template';
+import { DnsService } from '../dns/dns.service';
+import { checkHeader, checkRedirectUrl, checkSnippet, DOMAIN_RE, isLocalDomain } from './nginx.template';
 import type { CertRecord, DomainRecord, DomainRepo } from './types';
 
 export interface DnsResolver { resolveTxt(name: string): Promise<string[][]> }
@@ -16,30 +17,36 @@ export const CHALLENGE_PREFIX = '_panel-challenge';
 
 export const optionsSchema = z.object({
   websocket: z.boolean().optional(), gzip: z.boolean().optional(), hsts: z.boolean().optional(), rateLimit: z.boolean().optional(),
-  clientMaxBodyMb: z.number().int().min(1).max(1024).optional(),
+  clientMaxBodyMb: z.number().int().min(1).max(1024).optional(), cacheStatic: z.boolean().optional(),
+  headers: z.array(z.object({ name: z.string().max(64), value: z.string().max(512) }).superRefine((h, ctx) => { const e = checkHeader(h.name, h.value); if (e) ctx.addIssue({ code: 'custom', message: e }); })).max(10).optional(),
+  redirectTo: z.string().max(300).nullable().optional().superRefine((u, ctx) => { if (u) { const e = checkRedirectUrl(u); if (e) ctx.addIssue({ code: 'custom', message: e }); } }),
+  redirectCode: z.union([z.literal(301), z.literal(302)]).optional(),
 }).strict();
+export const MAX_ALIASES = 5;
 
 @Injectable()
 export class DomainsService {
   constructor(
     @Inject(DOMAIN_REPO) readonly repo: DomainRepo, @Inject(APP_REPO) private apps: AppRepo, @Inject(AGENT) private agent: AgentClient,
-    @Inject(DNS_RESOLVER) private dns: DnsResolver, @Inject(ENV) private env: Env, private nginx: NginxService, private audit: AuditService,
+    @Inject(DNS_RESOLVER) private dns: DnsResolver, @Inject(ENV) private env: Env, private nginx: NginxService, private audit: AuditService, private dnsServer: DnsService,
   ) {}
 
   private daysLeft(c: CertRecord, now = Date.now()) { return Math.floor((c.notAfter.getTime() - now) / 86_400_000); }
 
-  async view(d: DomainRecord) {
+  async view(d: DomainRecord, zones?: string[]) {
     const app = d.appId ? await this.apps.getApp(d.appId) : null;
     const cert = d.certificateId ? await this.repo.getCert(d.certificateId) : null;
     return {
       id: d.id, name: d.name, status: d.status, appId: d.appId, appName: app?.name ?? null, appPort: app?.port ?? null,
+      aliases: d.aliases, isPanel: d.isPanel, hostedZone: zones ? this.zoneOf(d.name, zones) : await this.dnsServer.hostedZoneFor(d.name),
       forceHttps: d.forceHttps, options: d.options, hasSnippet: !!d.customSnippet, snippetApproved: d.customApproved, createdAt: d.createdAt, local: isLocalDomain(d.name),
-      certificate: cert ? { id: cert.id, kind: cert.kind, issuer: cert.issuer, notAfter: cert.notAfter, daysLeft: this.daysLeft(cert), status: cert.status, autoRenew: cert.autoRenew } : null,
+      certificate: cert ? { id: cert.id, kind: cert.kind, method: cert.method, names: cert.names, issuer: cert.issuer, notAfter: cert.notAfter, daysLeft: this.daysLeft(cert), status: cert.status, autoRenew: cert.autoRenew } : null,
       verification: d.status === 'pending' ? { type: 'TXT', name: `${CHALLENGE_PREFIX}.${d.name}`, value: `panel-verify=${d.verifyToken}` } : null,
       dns: { type: 'A', name: d.name, value: this.env.PANEL_PUBLIC_IP ?? null },
     };
   }
-  async list() { return Promise.all((await this.repo.listDomains()).map((d) => this.view(d))); }
+  private zoneOf(name: string, zones: string[]) { return zones.filter((z) => name === z || name.endsWith('.' + z)).sort((a, b) => b.length - a.length)[0] ?? null; }
+  async list() { const zones = await this.dnsServer.zoneNames(); return Promise.all((await this.repo.listDomains()).map((d) => this.view(d, zones))); }
   async get(id: string) { const d = await this.repo.getDomain(id); if (!d) throw new NotFoundException('Domain not found'); return d; }
   async detail(id: string) { return this.view(await this.get(id)); }
 
@@ -102,12 +109,29 @@ export class DomainsService {
     return this.view(u);
   }
 
-  async update(actor: string, id: string, b: { forceHttps?: boolean; options?: z.infer<typeof optionsSchema> }) {
+  /** Alternative names (for example www) served by the same site and covered by its certificate. */
+  private async checkAliases(d: DomainRecord, raw: string[]): Promise<string[]> {
+    const aliases = [...new Set(raw.map((a) => a.trim().toLowerCase().replace(/\.$/, '')))];
+    if (aliases.length > MAX_ALIASES) throw new BadRequestException(`At most ${MAX_ALIASES} alternative names`);
+    const others = await this.repo.listDomains();
+    for (const a of aliases) {
+      if (a.includes('*')) throw new BadRequestException('Wildcard alternative names are not supported; use a wildcard certificate instead');
+      if (!DOMAIN_RE.test(a)) throw new BadRequestException(`"${a}" is not a valid domain name`);
+      if (a === d.name) throw new BadRequestException('The alternative name is the same as the domain');
+      const clash = others.find((o) => o.id !== d.id && (o.name === a || o.aliases.includes(a)));
+      if (clash) throw new ConflictException(`${a} is already used by ${clash.name}`);
+    }
+    return aliases;
+  }
+
+  async update(actor: string, id: string, b: { forceHttps?: boolean; options?: z.infer<typeof optionsSchema>; aliases?: string[] }) {
     const d = await this.get(id);
-    const patch: Partial<DomainRecord> = { ...(b.forceHttps !== undefined ? { forceHttps: b.forceHttps } : {}), ...(b.options ? { options: { ...d.options, ...b.options } } : {}) };
+    const options = b.options ? ({ ...d.options, ...b.options } as DomainRecord['options']) : undefined;
+    if (options?.redirectTo === null) delete options.redirectTo; // explicit null clears the redirect
+    const patch: Partial<DomainRecord> = { ...(b.forceHttps !== undefined ? { forceHttps: b.forceHttps } : {}), ...(options ? { options } : {}), ...(b.aliases ? { aliases: await this.checkAliases(d, b.aliases) } : {}) };
     const u = await this.repo.updateDomain(id, patch);
     try { await this.nginx.apply(actor, `settings for ${d.name}`); }
-    catch (e) { await this.repo.updateDomain(id, { forceHttps: d.forceHttps, options: d.options }); throw e; }
+    catch (e) { await this.repo.updateDomain(id, { forceHttps: d.forceHttps, options: d.options, aliases: d.aliases }); throw e; }
     await this.audit.record({ actorId: actor, action: 'domain.updated', target: id, meta: { name: d.name, ...b } });
     return this.view(u);
   }
@@ -136,12 +160,43 @@ export class DomainsService {
 
   async remove(actor: string, id: string) {
     const d = await this.get(id);
-    const certs = (await this.repo.listCerts()).filter((c) => c.domain === d.name);
+    const certs = (await this.repo.listCerts()).filter((c) => c.id === d.certificateId || c.domain === d.name);
     await this.repo.deleteDomain(id);
-    for (const c of certs) await this.repo.deleteCert(c.id);
+    const remaining = await this.repo.listDomains();
+    // a certificate that other domains still serve (a shared wildcard) outlives the domain it was issued for
+    for (const c of certs) if (!remaining.some((o) => o.certificateId === c.id)) await this.repo.deleteCert(c.id);
     await this.nginx.apply(actor, `removed ${d.name}`);
     if (certs.length) await viaAgent(() => this.agent.deleteCert(d.name)).catch(() => undefined);
     await this.audit.record({ actorId: actor, action: 'domain.deleted', target: id, meta: { name: d.name } });
+  }
+
+  /** Serve the panel itself on this domain (HTTPS for the control panel). Only one domain can be the panel. */
+  async setPanel(actor: string, id: string, enabled: boolean) {
+    const d = await this.get(id);
+    if (enabled) {
+      if (d.status !== 'verified') throw new BadRequestException('Verify ownership of the domain first');
+      const other = (await this.repo.listDomains()).find((x) => x.isPanel && x.id !== id);
+      if (other) throw new ConflictException(`${other.name} is already the panel's domain; turn it off there first`);
+    }
+    const u = await this.repo.updateDomain(id, { isPanel: enabled });
+    try { await this.nginx.apply(actor, `${enabled ? 'enabled' : 'disabled'} the panel on ${d.name}`); }
+    catch (e) { await this.repo.updateDomain(id, { isPanel: d.isPanel }); throw e; }
+    await this.audit.record({ actorId: actor, action: enabled ? 'domain.panel.enabled' : 'domain.panel.disabled', target: id, meta: { name: d.name } });
+    return this.view(u);
+  }
+
+  /** For domains whose DNS is hosted here: create the verification TXT record (and an A record when the server address is known). */
+  async dnsAssist(actor: string, id: string, ip?: string) {
+    const d = await this.get(id);
+    const zone = await this.dnsServer.hostedZoneFor(d.name);
+    if (!zone) throw new BadRequestException(`${d.name} is not in a DNS zone hosted by this panel. Add the zone under DNS first, or create the records at your DNS provider.`);
+    const created: string[] = [];
+    if (d.status === 'pending') { await this.dnsServer.putRRSet(actor, zone, { name: `${CHALLENGE_PREFIX}.${d.name}`, type: 'TXT', ttl: 300, records: [{ content: `panel-verify=${d.verifyToken}` }] }); created.push(`TXT ${CHALLENGE_PREFIX}.${d.name}`); }
+    const addr = ip ?? this.env.PANEL_PUBLIC_IP;
+    if (addr) {
+      await this.dnsServer.putRRSet(actor, zone, { name: d.name, type: addr.includes(':') ? 'AAAA' : 'A', ttl: 300, records: [{ content: addr }] }); created.push(`${addr.includes(':') ? 'AAAA' : 'A'} ${d.name} → ${addr}`);
+    }
+    return { zone, created, addressSkipped: !addr, note: addr ? null : 'No server address is configured (PANEL_PUBLIC_IP), so no A record was created.' };
   }
 
   /** Is nginx answering for this host, and with what? Answers from inside the stack (no public DNS involved). */

@@ -35,6 +35,7 @@ type Controller interface {
 type Manager struct {
 	SitesDir, CertsDir, WebrootDir, LogDir string
 	Nginx                                  Controller
+	Pdns                                   *PdnsConfig
 	mu                                     sync.Mutex
 }
 

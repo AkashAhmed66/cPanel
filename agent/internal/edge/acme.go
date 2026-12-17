@@ -14,10 +14,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/go-acme/lego/v4/certcrypto"
 	"github.com/go-acme/lego/v4/certificate"
+	"github.com/go-acme/lego/v4/challenge/dns01"
 	"github.com/go-acme/lego/v4/lego"
+	"github.com/go-acme/lego/v4/providers/dns/pdns"
 	"github.com/go-acme/lego/v4/providers/http/webroot"
 	"github.com/go-acme/lego/v4/registration"
 )
@@ -35,6 +38,8 @@ type IssueRequest struct {
 	Email        string   `json:"email"`
 	DirectoryURL string   `json:"directoryUrl"`
 	Account      *Account `json:"account"`
+	// Challenge is "http-01" (default) or "dns-01". Wildcard names require dns-01, solved through the panel's PowerDNS.
+	Challenge string `json:"challenge"`
 }
 type IssueResult struct {
 	Fullchain string  `json:"fullchain"`
@@ -56,8 +61,18 @@ func (r *IssueRequest) validate() error {
 	if len(r.Domains) == 0 || len(r.Domains) > 10 {
 		return errors.New("1 to 10 domains required")
 	}
+	if r.Challenge != "" && r.Challenge != "http-01" && r.Challenge != "dns-01" {
+		return errors.New("challenge must be http-01 or dns-01")
+	}
 	for _, d := range r.Domains {
-		if !DomainRe.MatchString(d) || d == "localhost" || len(d) > 253 {
+		base := d
+		if strings.HasPrefix(d, "*.") {
+			if r.Challenge != "dns-01" {
+				return fmt.Errorf("%q is a wildcard name; wildcard certificates need the dns-01 challenge", d)
+			}
+			base = d[2:]
+		}
+		if !DomainRe.MatchString(base) || base == "localhost" || strings.HasSuffix(base, ".localhost") || len(d) > 253 {
 			return fmt.Errorf("%q cannot be issued a public certificate", d)
 		}
 	}
@@ -107,13 +122,48 @@ func (u *user) account() (Account, error) {
 	return Account{Email: u.email, KeyPEM: string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kb})), Registration: string(reg)}, nil
 }
 
-func (m *Manager) client(u *user, dir string) (*lego.Client, error) {
+// PdnsConfig lets the agent publish dns-01 challenge records in the panel's own PowerDNS.
+type PdnsConfig struct {
+	URL, Key string
+	// Resolvers (host:port) used to check that the challenge record is visible; empty = system resolvers.
+	Resolvers []string
+}
+
+func (m *Manager) client(u *user, dir, challenge string) (*lego.Client, error) {
+	if challenge == "dns-01" && (m.Pdns == nil || m.Pdns.URL == "" || m.Pdns.Key == "") {
+		return nil, errors.New("dns-01 needs the panel's DNS server, which is not configured on this agent")
+	}
 	cfg := lego.NewConfig(u)
 	cfg.CADirURL = dir
 	cfg.Certificate.KeyType = certcrypto.EC256
 	c, err := lego.NewClient(cfg)
 	if err != nil {
 		return nil, err
+	}
+	if challenge == "dns-01" {
+		if m.Pdns == nil || m.Pdns.URL == "" || m.Pdns.Key == "" {
+			return nil, errors.New("dns-01 needs the panel's DNS server, which is not configured on this agent")
+		}
+		pu, err := url.Parse(m.Pdns.URL)
+		if err != nil {
+			return nil, err
+		}
+		pc := pdns.NewDefaultConfig()
+		pc.Host, pc.APIKey, pc.TTL = pu, m.Pdns.Key, 60
+		prov, err := pdns.NewDNSProviderConfig(pc)
+		if err != nil {
+			return nil, err
+		}
+		// The CA validates through public DNS; locally we only wait until our own server serves the record, so a
+		// hairpin to our own public nameserver address is never required.
+		opts := []dns01.ChallengeOption{dns01.DisableAuthoritativeNssPropagationRequirement()}
+		if len(m.Pdns.Resolvers) > 0 {
+			opts = append(opts, dns01.AddRecursiveNameservers(m.Pdns.Resolvers))
+		}
+		if err := c.Challenge.SetDNS01Provider(prov, opts...); err != nil {
+			return nil, err
+		}
+		return c, nil
 	}
 	if err := os.MkdirAll(m.WebrootDir, 0o755); err != nil {
 		return nil, err
@@ -150,7 +200,7 @@ func (m *Manager) Issue(r IssueRequest) (*IssueResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, err := m.client(u, r.DirectoryURL)
+	c, err := m.client(u, r.DirectoryURL, r.Challenge)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +238,7 @@ func (m *Manager) Revoke(r RevokeRequest) error {
 	if _, err := url.Parse(req.DirectoryURL); err != nil || u.reg == nil {
 		return errors.New("invalid revoke request")
 	}
-	c, err := m.client(u, r.DirectoryURL)
+	c, err := m.client(u, r.DirectoryURL, "http-01")
 	if err != nil {
 		return err
 	}

@@ -133,6 +133,12 @@ describe('domains, nginx and certificates', () => {
       await call('post', `domains/${d.id}/certificate`, adm, { type: 'acme' }).expect(201); expect(t.agent.acmeCalls[1].account).toMatchObject({ keyPem: 'ACCOUNT-KEY' }); // reused
       expect(t.domainRepo.certs.size).toBe(1); // replaced, not accumulated
     });
+    it('recovers when the CA no longer knows the saved account: registers a new one and retries once', async () => {
+      const { d } = await routed(); await call('post', `domains/${d.id}/certificate`, adm, { type: 'acme' }).expect(201); // saves an account
+      t.agent.acmeErrorOnce = 'certificate request failed: urn:ietf:params:acme:error:accountDoesNotExist :: Account not found';
+      await call('post', `domains/${d.id}/certificate`, adm, { type: 'acme' }).expect(201);
+      expect(t.agent.acmeCalls[1].account).toMatchObject({ keyPem: 'ACCOUNT-KEY' }); expect(t.agent.acmeCalls[2].account).toBeUndefined(); // retry without the stale account
+    });
     it('surfaces the CA\'s refusal and leaves things as they were', async () => {
       const { d } = await routed(); t.agent.acmeError = 'acme: error: 403 :: unauthorized :: Invalid response from http://blog.example.com/.well-known/acme-challenge/x';
       expect((await call('post', `domains/${d.id}/certificate`, adm, { type: 'acme' }).expect(400)).body.error.message).toMatch(/certificate authority refused.*Invalid response/);

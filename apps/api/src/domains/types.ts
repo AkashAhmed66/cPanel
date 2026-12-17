@@ -4,14 +4,18 @@ export type CertKind = 'acme' | 'selfsigned' | 'custom';
 export interface DomainOptions {
   websocket?: boolean; gzip?: boolean; hsts?: boolean; rateLimit?: boolean;
   clientMaxBodyMb?: number; // 1..1024
+  cacheStatic?: boolean; // cache css/js/images from the app for 7 days
+  headers?: { name: string; value: string }[]; // extra response headers
+  redirectTo?: string; redirectCode?: 301 | 302; // answer with a redirect instead of proxying
 }
 export interface DomainRecord {
   id: string; name: string; status: DomainStatus; verifyToken: string; verifiedAt: Date | null;
   appId: string | null; forceHttps: boolean; options: DomainOptions;
   customSnippet: string | null; customApproved: boolean; certificateId: string | null; createdAt: Date;
+  aliases: string[]; isPanel: boolean;
 }
 export interface CertRecord {
-  id: string; domain: string; names: string[]; kind: CertKind; fullchain: string; privkeyEnc: string;
+  id: string; domain: string; names: string[]; kind: CertKind; method: 'http-01' | 'dns-01'; fullchain: string; privkeyEnc: string;
   notBefore: Date; notAfter: Date; issuer: string; autoRenew: boolean; status: 'active' | 'revoked';
   lastRenewAt: Date | null; lastRenewError: string | null; createdAt: Date;
 }

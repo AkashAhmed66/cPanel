@@ -4,7 +4,7 @@ import { AuditService } from '../audit/audit.service';
 import { viaAgent } from '../common/agent-errors';
 import { AGENT, APP_REPO, DOMAIN_REPO } from '../infra/tokens';
 import type { AppRepo } from '../apps/types';
-import { renderSite, siteFileName } from './nginx.template';
+import { renderSite, siteFileName, type SiteTarget } from './nginx.template';
 import type { DomainRepo, NginxVersionRecord } from './types';
 
 export const APPS_NETWORK = 'panel-apps';
@@ -20,13 +20,18 @@ export class NginxService {
     const files: Record<string, string> = {};
     const certs = new Map((await this.repo.listCerts()).map((c) => [c.id, c]));
     for (const d of await this.repo.listDomains()) {
-      if (d.status !== 'verified' || !d.appId) continue;
-      const app = await this.apps.getApp(d.appId);
-      if (!app?.port) continue; // a port is required to know where to proxy
+      if (d.status !== 'verified') continue;
+      let target: SiteTarget | null = null;
+      if (d.options.redirectTo) target = { kind: 'redirect', url: d.options.redirectTo, code: d.options.redirectCode ?? 301 };
+      else if (d.isPanel) target = { kind: 'panel' };
+      else if (d.appId) {
+        const app = await this.apps.getApp(d.appId);
+        if (app?.port) target = { kind: 'app', alias: appAlias(app.slug), port: app.port }; // a port is required to know where to proxy
+      }
+      if (!target) continue;
       const cert = d.certificateId ? certs.get(d.certificateId) : undefined;
       files[siteFileName(d.name)] = renderSite({
-        name: d.name, upstream: { alias: appAlias(app.slug), port: app.port },
-        hasCert: !!cert && cert.status === 'active', forceHttps: d.forceHttps, options: d.options,
+        name: d.name, aliases: d.aliases, target, hasCert: !!cert && cert.status === 'active', forceHttps: d.forceHttps, options: d.options,
         customSnippet: d.customApproved ? d.customSnippet : null,
       });
     }

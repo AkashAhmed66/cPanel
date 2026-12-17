@@ -15,6 +15,8 @@ const schema = z.object({
   ACME_STAGING: blank(z.enum(['true', 'false'])),
   ACME_EMAIL: blank(z.string().email()),
   PANEL_PUBLIC_IP: blank(z.string().max(64)),
+  PDNS_API_URL: blank(z.string().url()),
+  PDNS_API_KEY: blank(z.string().min(16)),
   NGINX_INTERNAL_URL: z.string().url().default('http://nginx:80'),
 });
 export type Env = z.infer<typeof schema>;

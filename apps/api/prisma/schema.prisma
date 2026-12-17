@@ -147,6 +147,8 @@ model Domain {
   options        Json         @default("{}")
   customSnippet  String?
   customApproved Boolean      @default(false)
+  aliases        String[]     @default([])
+  isPanel        Boolean      @default(false)
   certificateId  String?
   createdAt      DateTime     @default(now())
   @@index([appId])
@@ -157,6 +159,7 @@ model Certificate {
   domain         String
   names          String[]
   kind           String // acme | selfsigned | custom
+  method         String    @default("http-01") // http-01 | dns-01 (acme only)
   fullchain      String
   privkeyEnc     String
   notBefore      DateTime

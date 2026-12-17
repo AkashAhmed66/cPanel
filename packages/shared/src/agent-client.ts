@@ -117,7 +117,7 @@ export class AgentClient {
   async deleteCert(domain: string): Promise<void> { await this.raw(`/v1/certs/${encodeURIComponent(domain)}`, { method: 'DELETE' }, 30_000); }
   async selfSignedCert(domains: string[], days = 365): Promise<SelfSignedCert> { return (await this.raw('/v1/certs/selfsigned', this.jsonInit({ domains, days }), 30_000)).json() as Promise<SelfSignedCert>; }
   /** HTTP-01 issuance; can take a minute. Rejects with the CA's message on failure. */
-  async issueCert(req: { domains: string[]; email: string; directoryUrl: string; account?: AcmeAccount }): Promise<IssueResult> { return (await this.raw('/v1/acme/issue', this.jsonInit(req), 5 * 60_000)).json() as Promise<IssueResult>; }
+  async issueCert(req: { domains: string[]; email: string; directoryUrl: string; account?: AcmeAccount; challenge?: 'http-01' | 'dns-01' }): Promise<IssueResult> { return (await this.raw('/v1/acme/issue', this.jsonInit(req), 5 * 60_000)).json() as Promise<IssueResult>; }
   async revokeCert(req: { fullchain: string; directoryUrl: string; account: AcmeAccount }): Promise<void> { await this.raw('/v1/acme/revoke', this.jsonInit(req), 60_000); }
   async attachNetwork(container: string, network: string, alias: string): Promise<void> { this.ref(container); await this.raw('/v1/networks/attach', this.jsonInit({ container, network, alias }), 30_000); }
 }

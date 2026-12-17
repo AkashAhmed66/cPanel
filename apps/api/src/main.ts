@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
@@ -10,8 +11,9 @@ import { seedRoles } from './infra/prisma.repos';
 
 async function bootstrap() {
   const env = parseEnv(process.env);
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.setGlobalPrefix('api');
+  app.useBodyParser('json', { limit: '3mb' }); // zone-file imports are up to 2 MB
   app.use(cookieParser());
   app.useGlobalFilters(new ErrorFilter());
   SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, new DocumentBuilder().setTitle('Panel API').setVersion('0.1').build()));

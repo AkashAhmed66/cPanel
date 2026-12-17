@@ -1,6 +1,6 @@
 import { ACME_ROOT, checkSnippet, DOMAIN_RE, renderSite, type SiteInput } from '../src/domains/nginx.template';
 
-const base: SiteInput = { name: 'blog.example.com', upstream: { alias: 'app-blog', port: 3000 }, hasCert: false, forceHttps: true, options: {} };
+const base: SiteInput = { name: 'blog.example.com', target: { kind: 'app', alias: 'app-blog', port: 3000 }, hasCert: false, forceHttps: true, options: {} };
 
 describe('renderSite', () => {
   it('HTTP-only: proxies through a re-resolved upstream and always serves ACME challenges', () => {
@@ -32,8 +32,8 @@ describe('renderSite', () => {
   });
   it('refuses anything that could inject configuration', () => {
     for (const name of ['a.com; evil', 'a.com\nlisten 1;', 'a b.com', '*.a.com', '../a', 'A.COM', 'a.com{', '']) expect(() => renderSite({ ...base, name })).toThrow();
-    expect(() => renderSite({ ...base, upstream: { alias: 'app; x', port: 80 } })).toThrow();
-    expect(() => renderSite({ ...base, upstream: { alias: 'app-x', port: 0 } })).toThrow(); expect(() => renderSite({ ...base, upstream: { alias: 'app-x', port: 70000 } })).toThrow();
+    expect(() => renderSite({ ...base, target: { kind: 'app', alias: 'app; x', port: 80 } })).toThrow();
+    expect(() => renderSite({ ...base, target: { kind: 'app', alias: 'app-x', port: 0 } })).toThrow(); expect(() => renderSite({ ...base, target: { kind: 'app', alias: 'app-x', port: 70000 } })).toThrow();
     expect(() => renderSite({ ...base, options: { clientMaxBodyMb: 0 } })).toThrow(); expect(() => renderSite({ ...base, options: { clientMaxBodyMb: 5000 } })).toThrow();
   });
   it('is deterministic', () => { expect(renderSite({ ...base, hasCert: true })).toBe(renderSite({ ...base, hasCert: true })); });

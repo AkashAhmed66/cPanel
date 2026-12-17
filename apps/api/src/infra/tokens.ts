@@ -11,3 +11,5 @@ export const APP_REPO = Symbol('APP_REPO');
 export const DOMAIN_REPO = Symbol('DOMAIN_REPO');
 export const DNS_RESOLVER = Symbol('DNS_RESOLVER');
 export const PROXY_PROBE = Symbol('PROXY_PROBE');
+export const PDNS = Symbol('PDNS');
+export const DNS_QUERY = Symbol('DNS_QUERY');

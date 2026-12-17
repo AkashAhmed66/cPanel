@@ -19,7 +19,7 @@ export const NAV: NavGroup[] = [
     { label: 'Databases', href: '/databases', perm: 'databases:view', soon: true } ] },
   { title: 'DOMAINS & NETWORK', items: [
     { label: 'Domains', href: '/domains', perm: 'domains:view' },
-    { label: 'DNS Management', href: '/dns', perm: 'domains:view', soon: true },
+    { label: 'DNS Management', href: '/dns', perm: 'domains:view' },
     { label: 'SSL Certificates', href: '/ssl', perm: 'domains:view' },
     { label: 'NGINX', href: '/nginx', perm: 'domains:view' } ] },
   { title: 'EMAIL', items: [

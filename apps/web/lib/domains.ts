@@ -1,14 +1,16 @@
 export interface DomainView {
   id: string; name: string; status: 'pending' | 'verified'; appId: string | null; appName: string | null; appPort: number | null;
-  forceHttps: boolean; options: { websocket?: boolean; gzip?: boolean; hsts?: boolean; rateLimit?: boolean; clientMaxBodyMb?: number };
+  aliases: string[]; isPanel: boolean; hostedZone: string | null;
+  forceHttps: boolean; options: { websocket?: boolean; gzip?: boolean; hsts?: boolean; rateLimit?: boolean; clientMaxBodyMb?: number; cacheStatic?: boolean; headers?: { name: string; value: string }[]; redirectTo?: string; redirectCode?: 301 | 302 };
   hasSnippet: boolean; snippetApproved: boolean; createdAt: string; local: boolean;
-  certificate: { id: string; kind: 'acme' | 'selfsigned' | 'custom'; issuer: string; notAfter: string; daysLeft: number; status: string; autoRenew: boolean } | null;
+  certificate: { id: string; kind: 'acme' | 'selfsigned' | 'custom'; method: 'http-01' | 'dns-01'; names: string[]; issuer: string; notAfter: string; daysLeft: number; status: string; autoRenew: boolean } | null;
   verification: { type: 'TXT'; name: string; value: string } | null;
   dns: { type: 'A'; name: string; value: string | null };
 }
 export interface CertView {
   id: string; domain: string; names: string[]; kind: 'acme' | 'selfsigned' | 'custom'; issuer: string; notBefore: string; notAfter: string;
   daysLeft: number; autoRenew: boolean; status: 'active' | 'revoked'; lastRenewAt: string | null; lastRenewError: string | null;
+  method: 'http-01' | 'dns-01'; wildcard: boolean; usedBy: string[];
 }
 export interface NginxVersion { id: string; number: number; status: 'applied' | 'failed'; note: string; error: string | null; createdAt: string; fileCount: number }
 export interface DomainHealth { reachable: boolean; status: number; ms: number; ok: boolean }
