@@ -13,10 +13,14 @@ import (
 
 	"github.com/panel/agent/internal/docker"
 	"github.com/panel/agent/internal/metrics"
+	"github.com/panel/agent/internal/stack"
 	"github.com/panel/agent/internal/validate"
 )
 
-type Config struct{ Token string }
+type Config struct {
+	Token  string
+	Stacks stack.Runner // nil disables compose stack endpoints
+}
 
 type Metrics interface {
 	Collect(ctx context.Context) (*metrics.Snapshot, error)
@@ -24,13 +28,21 @@ type Metrics interface {
 
 const maxTail = 5000
 
-type srv struct {
-	d docker.API
-	m Metrics
+// Docker is everything the HTTP layer may ask of the engine.
+type Docker interface {
+	docker.API
+	docker.Deployer
 }
 
-func New(cfg Config, d docker.API, m Metrics) http.Handler {
-	s := &srv{d: d, m: m}
+type srv struct {
+	d   docker.API
+	dep docker.Deployer
+	m   Metrics
+	st  stack.Runner
+}
+
+func New(cfg Config, d Docker, m Metrics) http.Handler {
+	s := &srv{d: d, dep: d, m: m, st: cfg.Stacks}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /v1/metrics", s.metrics)
@@ -39,6 +51,13 @@ func New(cfg Config, d docker.API, m Metrics) http.Handler {
 	mux.HandleFunc("GET /v1/containers/{id}/logs", s.logs)
 	mux.HandleFunc("GET /v1/containers/{id}/stats", s.stats)
 	mux.HandleFunc("POST /v1/containers/{id}/{action}", s.action)
+	mux.HandleFunc("POST /v1/containers", s.run)
+	mux.HandleFunc("DELETE /v1/containers/{id}", s.remove)
+	mux.HandleFunc("POST /v1/images/pull", s.pull)
+	mux.HandleFunc("POST /v1/builds/archive", s.buildArchive)
+	mux.HandleFunc("POST /v1/builds/git", s.buildGit)
+	mux.HandleFunc("POST /v1/registries/check", s.checkRegistry)
+	s.stackRoutes(mux)
 	return auth(cfg.Token, mux)
 }
 
@@ -59,12 +78,18 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
 }
-func writeErr(w http.ResponseWriter, code int, msg string) { writeJSON(w, code, map[string]string{"error": msg}) }
+func writeErr(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, map[string]string{"error": msg})
+}
 
 // fail maps backend errors; internal details are logged, never returned.
 func fail(w http.ResponseWriter, err error) {
 	if errors.Is(err, docker.ErrNotFound) {
 		writeErr(w, 404, "not found")
+		return
+	}
+	if errors.Is(err, docker.ErrNotManaged) {
+		writeErr(w, 403, "container is not managed by the panel")
 		return
 	}
 	log.Printf("backend error: %v", err)

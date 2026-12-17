@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,11 +12,49 @@ import (
 
 	"github.com/panel/agent/internal/docker"
 	"github.com/panel/agent/internal/metrics"
+	reg "github.com/panel/agent/internal/registry"
 )
 
 type fakeDocker struct {
-	actions []string
-	missing bool
+	actions    []string
+	missing    bool
+	ran        []docker.RunSpec
+	built      []docker.BuildOpts
+	pulled     []string
+	pulledAuth []string
+}
+
+func (f *fakeDocker) CheckRegistry(ctx context.Context, a reg.Auth) error {
+	if a.Password == "bad" {
+		return errors.New("unauthorized: incorrect username or password")
+	}
+	return nil
+}
+func (f *fakeDocker) Pull(ctx context.Context, ref string, auth *reg.Auth, w io.Writer) error {
+	f.pulled = append(f.pulled, ref)
+	if auth != nil {
+		f.pulledAuth = append(f.pulledAuth, auth.Username+"@"+auth.Server)
+	}
+	io.WriteString(w, "pulled\n")
+	return nil
+}
+func (f *fakeDocker) Build(ctx context.Context, t io.Reader, o docker.BuildOpts, w io.Writer) error {
+	n, _ := io.Copy(io.Discard, t)
+	f.built = append(f.built, o)
+	io.WriteString(w, "Step 1/1\n")
+	_ = n
+	return nil
+}
+func (f *fakeDocker) Run(ctx context.Context, s docker.RunSpec) (*docker.Detail, error) {
+	f.ran = append(f.ran, s)
+	return &docker.Detail{Container: docker.Container{ID: "cid1", Name: s.Name, State: "running", Ports: []docker.Port{{Private: 3000, Public: 49153, Type: "tcp"}}}}, nil
+}
+func (f *fakeDocker) Remove(ctx context.Context, id string) error {
+	if id == "foreign" {
+		return docker.ErrNotManaged
+	}
+	f.actions = append(f.actions, "rm:"+id)
+	return nil
 }
 
 func (f *fakeDocker) List(ctx context.Context) ([]docker.Container, error) {

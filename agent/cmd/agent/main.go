@@ -9,6 +9,7 @@ import (
 	"github.com/panel/agent/internal/docker"
 	"github.com/panel/agent/internal/metrics"
 	"github.com/panel/agent/internal/server"
+	"github.com/panel/agent/internal/stack"
 )
 
 func main() {
@@ -24,7 +25,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("docker: %v", err)
 	}
-	s := &http.Server{Addr: addr, Handler: server.New(server.Config{Token: token}, eng, metrics.NewCollector()), ReadHeaderTimeout: 10 * time.Second}
+	s := &http.Server{Addr: addr, Handler: server.New(server.Config{Token: token, Stacks: &stack.ExecRunner{}}, eng, metrics.NewCollector()), ReadHeaderTimeout: 10 * time.Second}
 	log.Printf("agent listening on %s", addr)
 	log.Fatal(s.ListenAndServe())
 }

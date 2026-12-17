@@ -7,7 +7,7 @@ export interface NavGroup { title: string; items: NavItem[] }
 export const NAV: NavGroup[] = [
   { title: '', items: [{ label: 'Overview', href: '/' }] },
   { title: 'PROJECTS', items: [
-    { label: 'Applications', href: '/apps', perm: 'apps:view', soon: true },
+    { label: 'Applications', href: '/apps', perm: 'apps:view' },
     { label: 'Git Repositories', href: '/git', perm: 'apps:view', soon: true } ] },
   { title: 'DEPLOYMENTS', items: [
     { label: 'Deployment History', href: '/deployments', perm: 'apps:view', soon: true },
@@ -25,7 +25,8 @@ export const NAV: NavGroup[] = [
     { label: 'Mailboxes', href: '/mail/mailboxes', perm: 'mail:view', soon: true },
     { label: 'Webmail', href: '/mail/webmail', perm: 'mail:view', soon: true } ] },
   { title: 'SETTINGS', items: [
-    { label: 'Users & Permissions', href: '/settings/users', perm: 'users:view' } ] },
+    { label: 'Users & Permissions', href: '/settings/users', perm: 'users:view' },
+    { label: 'Container Registries', href: '/settings/registries', perm: 'settings:manage' } ] },
 ];
 
 export function visibleNav(permissions: string[]): NavGroup[] {

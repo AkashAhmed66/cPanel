@@ -18,12 +18,12 @@ describe('visibleNav', () => {
   });
   it('flags modules not built yet as disabled "soon" entries, still visible', () => {
     const all = visibleNav(['apps:view', 'domains:view', 'mail:view', 'databases:view']).flatMap((g) => g.items);
-    expect(all.find((i) => i.label === 'Applications')?.soon).toBe(true);
+    expect(all.find((i) => i.label === 'Git Repositories')?.soon).toBe(true);
     expect(all.find((i) => i.label === 'Mailboxes')?.soon).toBe(true);
   });
   it('implemented entries are never flagged soon', () => {
-    const all = visibleNav(['server:view', 'docker:view', 'users:view']).flatMap((g) => g.items);
-    for (const l of ['Overview', 'Containers', 'Users & Permissions']) expect(all.find((i) => i.label === l)?.soon).toBeFalsy();
+    const all = visibleNav(['server:view', 'docker:view', 'users:view', 'apps:view']).flatMap((g) => g.items);
+    for (const l of ['Overview', 'Containers', 'Users & Permissions', 'Applications']) expect(all.find((i) => i.label === l)?.soon).toBeFalsy();
   });
   it('every nav permission exists in the shared catalog', async () => {
     const { PERMISSIONS } = await import('@panel/shared');

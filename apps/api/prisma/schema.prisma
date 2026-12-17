@@ -56,3 +56,79 @@ model SystemSetting {
   valueEnc  String
   updatedAt DateTime @updatedAt
 }
+
+model Project {
+  id          String        @id @default(uuid())
+  name        String        @unique
+  description String        @default("")
+  createdAt   DateTime      @default(now())
+  apps        Application[]
+}
+
+model Application {
+  id                  String       @id @default(uuid())
+  projectId           String
+  project             Project      @relation(fields: [projectId], references: [id])
+  name                String
+  slug                String       @unique
+  sourceType          String // image | upload | git | compose
+  image               String?
+  gitUrl              String?
+  gitBranch           String?
+  gitTokenEnc         String?
+  composeEnc          String?
+  dockerfile          String?
+  rootDir             String?
+  port                Int?
+  hostPort            Int?
+  memoryMb            Int?
+  cpus                Float?
+  restart             String       @default("unless-stopped")
+  status              String       @default("created") // created | deploying | running | stopped | failed
+  currentDeploymentId String?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  envVars             EnvVar[]
+  deployments         Deployment[]
+  @@index([projectId])
+}
+
+model EnvVar {
+  id       String      @id @default(uuid())
+  appId    String
+  app      Application @relation(fields: [appId], references: [id], onDelete: Cascade)
+  key      String
+  valueEnc String
+  secret   Boolean     @default(true)
+  @@unique([appId, key])
+}
+
+model Deployment {
+  id            String      @id @default(uuid())
+  appId         String
+  app           Application @relation(fields: [appId], references: [id], onDelete: Cascade)
+  number        Int
+  status        String // queued | building | starting | live | failed | superseded
+  trigger       String // manual | rollback
+  imageRef      String?
+  containerId   String?
+  containerName String?
+  hostPort      Int?
+  log           String      @default("")
+  error         String?
+  snapshot      Json        @default("{}")
+  actorId       String?
+  createdAt     DateTime    @default(now())
+  finishedAt    DateTime?
+  @@unique([appId, number])
+  @@index([appId, createdAt])
+}
+
+model Registry {
+  id          String   @id @default(uuid())
+  name        String
+  server      String   @unique
+  username    String
+  passwordEnc String
+  createdAt   DateTime @default(now())
+}

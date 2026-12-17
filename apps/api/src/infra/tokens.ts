@@ -7,3 +7,4 @@ export const SECRETS = Symbol('SECRETS');
 export const AGENT = Symbol('AGENT');
 export const METRICS_STORE = Symbol('METRICS_STORE');
 export const PRISMA = Symbol('PRISMA');
+export const APP_REPO = Symbol('APP_REPO');

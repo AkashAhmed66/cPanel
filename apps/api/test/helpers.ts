@@ -3,8 +3,10 @@ import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { AppModule } from '../src/app.module';
 import { ErrorFilter } from '../src/common/error.filter';
-import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE } from '../src/infra/tokens';
-import { AgentNotFoundError, AgentUnavailableError, MemoryMetricsStore } from '@panel/shared';
+import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO } from '../src/infra/tokens';
+import { MemoryAppRepo } from '../src/infra/apps.repos';
+import { DeployService } from '../src/apps/deploy.service';
+import { AgentNotFoundError, AgentRejectedError, AgentUnavailableError, MemoryMetricsStore } from '@panel/shared';
 import { MemoryKv } from '../src/infra/kv';
 import { MemoryUserRepo, MemoryRoleRepo, MemoryAuditStore } from '../src/infra/memory.repos';
 import { parseEnv } from '../src/config/env';
@@ -18,9 +20,44 @@ export class FakeAgent {
   private guard() { if (this.down) throw new AgentUnavailableError(); }
   async metrics() { this.guard(); return { cpuPercent: 10, mem: { used: 1, total: 2 }, disk: [], net: { rxBytes: 0, txBytes: 0 }, load: [0, 0, 0], uptimeSec: 5 }; }
   async containers() { this.guard(); return [{ id: 'abc', name: 'web', image: 'nginx', state: 'running', status: 'Up', created: 1, ports: [] }]; }
-  async container(id: string) { this.guard(); if (this.missing) throw new AgentNotFoundError(); return { id, name: 'web', image: 'nginx', state: 'running', status: 'Up', created: 1, ports: [], restartCount: 0, mounts: [], networks: [] }; }
+  async container(id: string) {
+    this.guard(); if (this.missing) throw new AgentNotFoundError();
+    const st = this.state.get(id);
+    return { id, name: id, image: 'nginx', state: st?.state ?? 'running', status: 'Up', created: 1, ports: [], restartCount: st?.restartCount ?? 0, health: st?.health, mounts: [], networks: [] };
+  }
   async containerAction(id: string, a: string) { this.guard(); if (this.missing) throw new AgentNotFoundError(); this.calls.push(a + ':' + id); }
-  async logs(id: string, tail: number) { this.guard(); return 'line1\n'; }
+
+  // ---- deployment surface ----
+  state = new Map<string, { state: string; restartCount: number; health?: string }>();
+  pulls: string[] = []; builds: { bytes?: number; git?: any; opts?: any }[] = []; runs: any[] = []; removed: string[] = [];
+  pullResult: any = { ok: true }; buildResult: any = { ok: true, detected: 'static', port: 80 };
+  nextState = { state: 'running', restartCount: 0 } as { state: string; restartCount: number; health?: string };
+  runError?: Error; gate?: Promise<void>; logText = 'line1\n';
+  pullAuths: any[] = [];
+  async pullImage(image: string, onLine: (l: string) => void, auth?: any) { this.guard(); this.pulls.push(image); this.pullAuths.push(auth); await this.gate; onLine('Pulling ' + image); return this.pullResult; }
+  async buildArchive(data: Uint8Array, opts: any, onLine: (l: string) => void) { this.guard(); this.builds.push({ bytes: data.length, opts }); await this.gate; onLine('Step 1/2'); return { ...this.buildResult, image: opts.tag }; }
+  async buildGit(spec: any, onLine: (l: string) => void) { this.guard(); this.builds.push({ git: spec }); await this.gate; onLine('Cloning'); return { ...this.buildResult, image: spec.tag }; }
+  async runContainer(spec: any) {
+    this.guard(); if (this.runError) throw this.runError;
+    this.runs.push(spec); this.state.set(spec.name, { ...this.nextState });
+    return { id: 'id-' + spec.name, name: spec.name, image: spec.image, state: 'running', status: 'Up', created: 1, restartCount: 0, mounts: [], networks: [], ports: (spec.ports ?? []).map((p: any) => ({ private: p.container, public: p.host || 40000 + this.runs.length, type: 'tcp' })) };
+  }
+  // ---- registries & compose stacks ----
+  checked: any[] = [];
+  async checkRegistry(a: any) { this.guard(); if (a.password === 'bad') throw new AgentRejectedError('registry login failed: unauthorized: incorrect username or password'); this.checked.push(a); }
+  validations: { name: string; spec: any }[] = []; stackDeploys: any[] = []; stackActions: string[] = []; removedStacks: { name: string; volumes: boolean }[] = [];
+  stackValidation: any = { ok: true, errors: [], services: [{ name: 'web', image: 'nginx', ports: [] }] };
+  stackResult: any = { ok: true };
+  stackServices: any[] = [{ service: 'web', container: 'panel-x-web-1', state: 'running', exitCode: 0, ports: [{ private: 80, public: 18081 }] }];
+  stackLogsArgs: any[] = [];
+  async validateStack(name: string, spec: any) { this.guard(); this.validations.push({ name, spec }); return this.stackValidation; }
+  async deployStack(name: string, spec: any, onLine: (l: string) => void) { this.guard(); this.stackDeploys.push({ name, ...spec }); await this.gate; onLine('Container started'); return this.stackResult; }
+  async stackStatus(name: string) { this.guard(); return this.stackServices; }
+  async stackAction(name: string, a: string) { this.guard(); this.stackActions.push(a + ':' + name); }
+  async stackLogs(name: string, service: string | undefined, tail: number) { this.guard(); this.stackLogsArgs.push({ name, service, tail }); return this.logText; }
+  async removeStack(name: string, volumes = false) { this.guard(); this.removedStacks.push({ name, volumes }); }
+  async removeContainer(id: string) { this.guard(); this.removed.push(id); this.state.delete(id); }
+  async logs(id: string, tail: number) { this.guard(); return this.logText; }
   async stats() { this.guard(); return { cpuPercent: 1, memUsed: 1, memLimit: 2 }; }
 }
 
@@ -33,15 +70,17 @@ export async function makeApp() {
   const audit = new MemoryAuditStore();
   const agent = new FakeAgent();
   const metrics = new MemoryMetricsStore();
+  const appRepo = new MemoryAppRepo();
   const mod = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ENV).useValue(env).overrideProvider(KV).useValue(kv)
     .overrideProvider(USER_REPO).useValue(users).overrideProvider(ROLE_REPO).useValue(roles)
-    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).compile();
+    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).compile();
   const app = mod.createNestApplication();
   app.setGlobalPrefix('api'); app.use(cookieParser()); app.useGlobalFilters(new ErrorFilter());
   await app.init();
+  const deploy = app.get(DeployService); deploy.opts = { attempts: 3, intervalMs: 1, stableMs: 0, maxConcurrent: 2 };
   const secrets = new SecretService(env.MASTER_KEY);
   const seed = async (email: string, password: string, role: any) =>
     users.create({ email, passwordHash: await hashPassword(password), role, disabled: false, totpEnabled: false, totpSecretEnc: null, recoveryHashes: [] });
-  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics };
+  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy };
 }

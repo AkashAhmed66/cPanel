@@ -3,6 +3,26 @@ import type { MetricSnapshot } from './metrics';
 export class AgentUnavailableError extends Error { constructor(m = 'Host agent unavailable') { super(m); this.name = 'AgentUnavailableError'; } }
 export class AgentNotFoundError extends Error { constructor(m = 'Not found') { super(m); this.name = 'AgentNotFoundError'; } }
 
+export class AgentRejectedError extends Error { constructor(m: string) { super(m); this.name = 'AgentRejectedError'; } }
+
+export interface RunSpec {
+  name: string; image: string; env?: Record<string, string>;
+  ports?: { container: number; host: number }[]; volumes?: { name: string; target: string }[];
+  restart?: 'no' | 'always' | 'unless-stopped' | 'on-failure'; memoryMb?: number; cpus?: number; labels?: Record<string, string>;
+}
+export interface RegistryAuth { server: string; username: string; password: string }
+export interface StackSpec { compose: string; env?: Record<string, string>; appId?: string; pull?: boolean; registries?: RegistryAuth[] }
+export interface StackValidation { ok: boolean; errors: string[]; services: { name: string; image: string; ports: { private: number; public?: number }[] }[] }
+export interface StackService { service: string; container: string; state: string; health?: string; exitCode: number; ports: { private: number; public: number }[] }
+export type StackAction = 'start' | 'stop' | 'restart';
+const STACK = /^panel-[a-z0-9][a-z0-9-]{0,40}$/;
+export const isStackName = (s: string) => STACK.test(s);
+
+export interface BuildResult { ok: boolean; image?: string; detected?: string; port?: number; error?: string }
+export interface GitBuildSpec { url: string; branch?: string; token?: string; tag: string; dockerfile?: string; root?: string; buildArgs?: Record<string, string>; registries?: RegistryAuth[] }
+export type LineSink = (line: string) => void;
+const RESULT = '@@RESULT ';
+
 export interface ContainerSummary { id: string; name: string; image: string; state: string; status: string; created: number; ports: { private: number; public?: number; type: string }[] }
 export interface ContainerDetail extends ContainerSummary { restartCount: number; health?: string; mounts: unknown[]; networks: string[] }
 export interface ContainerStats { cpuPercent: number; memUsed: number; memLimit: number }
@@ -15,18 +35,43 @@ export class AgentClient {
   constructor(private baseUrl: string, private token: string, private timeoutMs = 15_000) {}
 
   /** @internal exposed for tests */
-  async raw(path: string, init: RequestInit = {}): Promise<Response> {
+  async raw(path: string, init: RequestInit = {}, timeoutMs = this.timeoutMs): Promise<Response> {
     let res: Response;
     try {
-      res = await fetch(this.baseUrl + path, { ...init, headers: { ...(init.headers ?? {}), authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(this.timeoutMs) });
+      res = await fetch(this.baseUrl + path, { ...init, headers: { ...(init.headers ?? {}), authorization: `Bearer ${this.token}` }, signal: AbortSignal.timeout(timeoutMs) });
     } catch {
       throw new AgentUnavailableError();
     }
     if (res.status === 404) throw new AgentNotFoundError();
     if (res.status === 401 || res.status >= 500) throw new AgentUnavailableError(`Host agent error (${res.status})`);
-    if (res.status >= 400) throw new Error(`Agent rejected request (${res.status})`);
+    if (res.status >= 400) {
+      const body = await res.json().catch(() => ({})) as { error?: string };
+      throw new AgentRejectedError(body.error ?? `Agent rejected request (${res.status})`);
+    }
     return res;
   }
+
+  /** POST/stream helper: forwards progress lines to `onLine` and returns the final @@RESULT payload. */
+  private async stream(path: string, init: RequestInit, onLine: LineSink, timeoutMs: number): Promise<BuildResult> {
+    const res = await this.raw(path, init, timeoutMs);
+    if (!res.body) throw new AgentUnavailableError('Host agent returned no data');
+    let result: BuildResult | undefined; let buf = '';
+    const handle = (line: string) => {
+      if (line.startsWith(RESULT)) { try { result = JSON.parse(line.slice(RESULT.length)) as BuildResult; } catch { /* ignore */ } }
+      else if (line.trim() !== '') onLine(line);
+    };
+    try {
+      const dec = new TextDecoder();
+      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+        buf += dec.decode(chunk, { stream: true });
+        let i: number;
+        while ((i = buf.indexOf('\n')) >= 0) { handle(buf.slice(0, i).replace(/\r$/, '')); buf = buf.slice(i + 1); }
+      }
+      if (buf) handle(buf);
+    } catch { throw new AgentUnavailableError('Lost connection to the host agent during the operation'); }
+    return result ?? { ok: false, error: 'Host agent ended the stream without a result' };
+  }
+  private jsonInit(body: unknown): RequestInit { return { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }; }
   private ref(id: string) { if (!isContainerRef(id)) throw new Error('Invalid container reference'); return encodeURIComponent(id); }
   private async json<T>(path: string): Promise<T> { return (await this.raw(path)).json() as Promise<T>; }
 
@@ -37,4 +82,24 @@ export class AgentClient {
   stats(id: string) { return this.json<ContainerStats>(`/v1/containers/${this.ref(id)}/stats`); }
   async containerAction(id: string, action: ContainerAction): Promise<void> { await this.raw(`/v1/containers/${this.ref(id)}/${action}`, { method: 'POST' }); }
   async logs(id: string, tail = 100): Promise<string> { return (await this.raw(`/v1/containers/${this.ref(id)}/logs?tail=${Math.trunc(tail)}`)).text(); }
+
+  pullImage(image: string, onLine: LineSink = () => {}, auth?: RegistryAuth) { return this.stream('/v1/images/pull', this.jsonInit({ image, ...(auth ? { auth } : {}) }), onLine, 15 * 60_000); }
+  buildArchive(data: Uint8Array, o: { tag: string; dockerfile?: string; root?: string; registries?: RegistryAuth[] }, onLine: LineSink = () => {}) {
+    const q = new URLSearchParams({ tag: o.tag, ...(o.dockerfile ? { dockerfile: o.dockerfile } : {}), ...(o.root ? { root: o.root } : {}) });
+    return this.stream(`/v1/builds/archive?${q}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream', ...(o.registries?.length ? { 'x-panel-registries': Buffer.from(JSON.stringify(o.registries)).toString('base64') } : {}) }, body: data as BodyInit }, onLine, 30 * 60_000);
+  }
+  buildGit(spec: GitBuildSpec, onLine: LineSink = () => {}) { return this.stream('/v1/builds/git', this.jsonInit(spec), onLine, 30 * 60_000); }
+  async runContainer(spec: RunSpec): Promise<ContainerDetail> { return (await this.raw('/v1/containers', this.jsonInit(spec), 60_000)).json() as Promise<ContainerDetail>; }
+  async removeContainer(id: string): Promise<void> { await this.raw(`/v1/containers/${this.ref(id)}`, { method: 'DELETE' }); }
+
+  /** Verifies credentials against the registry; rejects with the registry's own message. */
+  async checkRegistry(auth: RegistryAuth): Promise<void> { await this.raw('/v1/registries/check', this.jsonInit(auth), 30_000); }
+
+  private stackRef(name: string) { if (!isStackName(name)) throw new Error('Invalid stack name'); return encodeURIComponent(name); }
+  async validateStack(name: string, spec: StackSpec): Promise<StackValidation> { this.stackRef(name); return (await this.raw('/v1/stacks/validate', this.jsonInit({ name, ...spec }), 90_000)).json() as Promise<StackValidation>; }
+  deployStack(name: string, spec: StackSpec, onLine: LineSink = () => {}) { return this.stream(`/v1/stacks/${this.stackRef(name)}/up`, this.jsonInit({ name, ...spec }), onLine, 20 * 60_000); }
+  async stackStatus(name: string): Promise<StackService[]> { return (await this.raw(`/v1/stacks/${this.stackRef(name)}`, {}, 60_000)).json() as Promise<StackService[]>; }
+  async stackAction(name: string, action: StackAction): Promise<void> { await this.raw(`/v1/stacks/${this.stackRef(name)}/${action}`, { method: 'POST' }, 4 * 60_000); }
+  async stackLogs(name: string, service?: string, tail = 200): Promise<string> { const q = new URLSearchParams({ tail: String(Math.trunc(tail)), ...(service ? { service } : {}) }); return (await this.raw(`/v1/stacks/${this.stackRef(name)}/logs?${q}`, {}, 60_000)).text(); }
+  async removeStack(name: string, volumes = false): Promise<void> { await this.raw(`/v1/stacks/${this.stackRef(name)}${volumes ? '?volumes=true' : ''}`, { method: 'DELETE' }, 6 * 60_000); }
 }
