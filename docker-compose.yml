@@ -1,0 +1,86 @@
+# Run everything:  docker compose up --build
+# Then open http://localhost:8080 and sign in with the account in credentials.md.
+# Defaults below are DEVELOPMENT values. For a real server, copy .env.example to .env and change them
+# (or use deploy/install.sh, which generates random secrets).
+x-env: &env
+  DATABASE_URL: postgresql://panel:${POSTGRES_PASSWORD:-panel-dev-password}@postgres:5432/panel
+  REDIS_URL: redis://redis:6379
+  SESSION_SECRET: ${SESSION_SECRET:-dev-only-session-secret-change-me-0123456789abcdef}
+  MASTER_KEY: ${MASTER_KEY:-cGFuZWwtZGV2LW1hc3Rlci1rZXktMzItYnl0ZXMhISE=}
+  AGENT_URL: http://agent:7788
+  AGENT_TOKEN: ${AGENT_TOKEN:-dev-only-agent-token-change-me-0123456789}
+  PORT: "4000"
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+
+x-app: &app
+  build: { context: ., dockerfile: deploy/Dockerfile.node }
+  restart: unless-stopped
+  environment: *env
+  networks: [panel]
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment: { POSTGRES_USER: panel, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-panel-dev-password}", POSTGRES_DB: panel }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [panel]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U panel"], interval: 5s, timeout: 3s, retries: 20 }
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    networks: [panel]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 20 }
+  agent:
+    build: { context: ., dockerfile: deploy/Dockerfile.agent }
+    restart: unless-stopped
+    environment: { AGENT_TOKEN: "${AGENT_TOKEN:-dev-only-agent-token-change-me-0123456789}", AGENT_ADDR: "0.0.0.0:7788" }
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    networks: [panel]
+    healthcheck: { test: ["CMD-SHELL", "wget -q -O /dev/null --header=\"Authorization: Bearer $$AGENT_TOKEN\" http://127.0.0.1:7788/v1/health"], interval: 10s, timeout: 3s, retries: 10 }
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["pnpm", "--filter", "@panel/api", "db:migrate"]
+    depends_on: { postgres: { condition: service_healthy } }
+  bootstrap:
+    <<: *app
+    restart: "no"
+    # Creates the first super admin; a no-op if one already exists.
+    environment:
+      <<: *env
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@Panel2026}
+    command: ["pnpm", "--filter", "@panel/api", "bootstrap-admin"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  api:
+    <<: *app
+    command: ["pnpm", "--filter", "@panel/api", "start"]
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      agent: { condition: service_healthy }
+    healthcheck: { test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:4000/api/health"], interval: 10s, timeout: 5s, retries: 12, start_period: 20s }
+  worker:
+    <<: *app
+    command: ["pnpm", "--filter", "@panel/worker", "start"]
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      agent: { condition: service_healthy }
+  web:
+    <<: *app
+    command: ["pnpm", "--filter", "@panel/web", "start"]
+    depends_on: { api: { condition: service_healthy } }
+  nginx:
+    image: nginx:1.27
+    restart: unless-stopped
+    ports: ["${PANEL_HTTP_PORT:-8080}:80"]
+    volumes: ["./deploy/nginx/panel.conf:/etc/nginx/conf.d/default.conf:ro"]
+    networks: [panel]
+    depends_on: { web: { condition: service_started }, api: { condition: service_healthy } }
+
+networks: { panel: {} }
+volumes: { pgdata: {}, redisdata: {} }

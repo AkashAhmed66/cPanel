@@ -2,11 +2,11 @@
   "name": "@panel/api",
   "version": "0.0.0",
   "private": true,
-  "type": "module",
   "scripts": {
     "test": "vitest run",
-    "build": "tsc -p tsconfig.json --noEmit",
-    "start": "node --import @swc-node/register/esm-register src/main.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "swc src -d dist --strip-leading-paths --config-file ../../.swcrc",
+    "start": "node dist/main.js",
     "bootstrap-admin": "tsx src/bootstrap-admin.ts",
     "prisma:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy"
@@ -27,6 +27,7 @@
     "@prisma/client": "^5.22.0"
   },
   "devDependencies": {
+    "@swc/cli": "^0.5.0",
     "@swc/core": "^1.9.0",
     "unplugin-swc": "^1.5.0",
     "@nestjs/testing": "^10.4.0",

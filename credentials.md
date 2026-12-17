@@ -1,0 +1,22 @@
+# Default credentials (development)
+
+| What | Value |
+|---|---|
+| Panel URL | http://localhost:8080 |
+| Admin email | `admin@example.com` |
+| Admin password | `Admin@Panel2026` |
+| Role | super_admin (all permissions) |
+
+Created automatically on first `docker compose up` by the `bootstrap` service. It does nothing if a super admin already exists, so changing the password in the UI is safe.
+
+## Infrastructure defaults (internal to Docker, not published)
+| Service | Value |
+|---|---|
+| Postgres | user `panel`, password `panel-dev-password`, db `panel` |
+| Redis | no password, internal network only |
+| Agent token | `dev-only-agent-token-change-me-0123456789` |
+
+## Change them
+Override any of these via environment variables or a `.env` file next to `docker-compose.yml`: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (min 10 chars), `POSTGRES_PASSWORD`, `SESSION_SECRET` (min 32), `MASTER_KEY` (32 bytes base64), `AGENT_TOKEN` (min 16), `PANEL_HTTP_PORT`. The admin password only applies on first start; to reset everything: `docker compose down -v`.
+
+**Do not expose these defaults on a public server.** For one, use `deploy/install.sh`, which generates random secrets and a random admin password.

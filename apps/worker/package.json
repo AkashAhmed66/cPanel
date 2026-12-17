@@ -1,4 +1,9 @@
-{ "name": "@panel/worker", "version": "0.0.0", "private": true, "type": "module",
-  "scripts": { "build": "tsc -p tsconfig.json", "start": "tsx src/index.ts" },
+{ "name": "@panel/worker", "version": "0.0.0", "private": true,
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "swc src -d dist --strip-leading-paths --config-file ../../.swcrc",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts"
+  },
   "dependencies": { "@panel/shared": "workspace:*", "bullmq": "^5.30.0", "ioredis": "^5.4.0" },
-  "devDependencies": { "tsx": "^4.19.0" } }
+  "devDependencies": { "@swc/cli": "^0.5.0", "@swc/core": "^1.9.0", "tsx": "^4.19.0" } }
