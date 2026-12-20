@@ -11,6 +11,7 @@ func TestVolumeKindSeparatesThePanelsOwnVolumesFromEverythingElse(t *testing.T) 
 	}{
 		{"cpanel_pgdata", nil, KindPanel, ""},
 		{"panel-backups", nil, KindPanel, ""},
+		{"panel-local-backups", nil, KindPanel, ""},
 		{"panel-db-blog", nil, KindDatabase, "ro"},
 		{"panel-mail-data", nil, KindMail, ""},
 		{"panel-webmail-db", nil, KindMail, ""},

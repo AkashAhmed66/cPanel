@@ -35,6 +35,8 @@ export const NAV: NavGroup[] = [
     { label: 'Processes & Ports', href: '/processes', perm: 'docker:view' } ] },
   { title: 'SETTINGS', items: [
     { label: 'Users & Permissions', href: '/settings/users', perm: 'users:view' },
+    { label: 'Backups', href: '/backups', perm: 'backups:view' },
+    { label: 'API Tokens', href: '/settings/tokens' },
     { label: 'Container Registries', href: '/settings/registries', perm: 'settings:manage' } ] },
 ];
 

@@ -99,6 +99,7 @@ services:
     depends_on: { migrate: { condition: service_completed_successfully } }
   api:
     <<: *app
+    volumes: ["local-backups:/var/lib/panel/local-backups"] # where backups to a "local" target are written (not the agent's volume)
     networks: [panel, mail] # the mail server (started on demand by the agent) is reached by name on this network
     command: ["pnpm", "--filter", "@panel/api", "start"]
     depends_on:
@@ -137,4 +138,4 @@ services:
 # The mail server and webmail talk over panel-mail; only the API (management) and webmail (IMAP/SMTP) join it.
 networks: { panel: {}, apps: { name: panel-apps }, tools: { name: panel-tools }, mail: { name: panel-mail } }
 # The backups volume has a fixed name: the agent also mounts it into short-lived helper containers by that name.
-volumes: { pgdata: {}, redisdata: {}, nginx-sites: {}, nginx-certs: {}, acme-webroot: {}, nginx-logs: {}, backups: { name: panel-backups } }
+volumes: { pgdata: {}, redisdata: {}, nginx-sites: {}, nginx-certs: {}, acme-webroot: {}, nginx-logs: {}, backups: { name: panel-backups }, local-backups: { name: panel-local-backups } }

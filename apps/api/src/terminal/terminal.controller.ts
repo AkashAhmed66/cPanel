@@ -1,11 +1,11 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
-import { RequirePermission } from '../rbac/decorators';
+import { RequirePermission, SessionOnly } from '../rbac/decorators';
 import { TerminalService } from './terminal.service';
 
 const schema = z.object({ container: z.string().min(1).max(200), password: z.string().min(1).max(500), code: z.string().max(20).optional() });
 
-@Controller('terminal')
+@Controller('terminal') @SessionOnly()
 export class TerminalController {
   constructor(private svc: TerminalService) {}
   @Get('containers') @RequirePermission('terminal:use') containers() { return this.svc.eligible(); }

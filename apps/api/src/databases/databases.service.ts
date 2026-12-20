@@ -364,7 +364,7 @@ export class DatabasesService {
 
   async backups(id: string) { await this.get(id); return (await this.repo.listBackups(id)).map((b) => ({ ...b, actorId: undefined })); }
 
-  async backup(actor: string, id: string, note = '') {
+  async backup(actor: string | null, id: string, note = '') {
     const r = await this.get(id); const d = this.def(r);
     if (!['running', 'stopped'].includes(r.status)) throw new ConflictException(`The database is ${r.status}`);
     if (d.capabilities.backup === 'logical' && r.status !== 'running') throw new ConflictException('Start the database before taking a backup');
@@ -419,13 +419,21 @@ export class DatabasesService {
     for (const u of await this.repo.listUsers(r.id)) await this.agent.dbOp(r.containerName, 'create-user', { name: u.name, password: this.secrets.decrypt(u.passwordEnc), database: u.database, privilege: u.privilege });
   }
 
+  /** A backup file that was kept elsewhere (a panel backup) is put back on the host and restored like any other backup. */
+  async restoreFromFile(actor: string, id: string, file: string, kind: 'logical' | 'volume', size: number) {
+    await this.get(id);
+    const b = await this.repo.createBackup({ instanceId: id, note: 'restored from a panel backup', actorId: actor });
+    await this.repo.updateBackup(b.id, { status: 'ready', file, kind, sizeBytes: size });
+    return this.restore(actor, id, b.id);
+  }
+
   async downloadBackup(actor: string, id: string, backupId: string) {
     await this.get(id); const b = await this.repo.getBackup(backupId);
     if (!b || b.instanceId !== id || b.status !== 'ready' || !b.file) throw new NotFoundException('Backup not found');
     await this.audit.record({ actorId: actor, action: 'db.backup.downloaded', target: id, meta: { backup: backupId } });
     return { file: b.file, response: await viaAgent(() => this.agent.backupResponse(b.file!)) };
   }
-  async deleteBackup(actor: string, id: string, backupId: string) {
+  async deleteBackup(actor: string | null, id: string, backupId: string) {
     await this.get(id); const b = await this.repo.getBackup(backupId);
     if (!b || b.instanceId !== id) throw new NotFoundException('Backup not found');
     if (b.status === 'running') throw new ConflictException('The backup is still running');

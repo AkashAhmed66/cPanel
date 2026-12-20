@@ -22,6 +22,8 @@ const schema = z.object({
   MAIL_PORT_OFFSET: z.coerce.number().int().min(0).max(60000).default(0),
   MAIL_IMAGE: z.string().default('stalwartlabs/stalwart:v1.3.1'),
   WEBMAIL_IMAGE: z.string().default('roundcube/roundcubemail:1.6.11-apache'),
+  // Phase 8: where "local" backup targets keep their files (a volume of its own, not the agent's)
+  BACKUP_LOCAL_DIR: z.string().default('/var/lib/panel/local-backups'),
   NGINX_INTERNAL_URL: z.string().url().default('http://nginx:80'),
 });
 export type Env = z.infer<typeof schema>;

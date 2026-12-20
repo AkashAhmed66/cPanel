@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "ApiToken" ADD COLUMN     "prefix" TEXT NOT NULL DEFAULT '',
+ADD COLUMN     "lastUsedAt" TIMESTAMP(3),
+ADD COLUMN     "rateLimit" INTEGER NOT NULL DEFAULT 120;

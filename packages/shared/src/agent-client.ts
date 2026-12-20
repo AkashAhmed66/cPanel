@@ -176,6 +176,21 @@ export class AgentClient {
   /** Where the terminal socket lives (the API opens it with the agent token). */
   shellUrl(id: string, cols: number, rows: number) { return { url: `${this.baseUrl.replace(/^http/, 'ws')}/v1/exec/${this.ref(id)}?cols=${Math.trunc(cols)}&rows=${Math.trunc(rows)}`, token: this.token }; }
 
+  // ---- backups ----
+  /** The whole volume as a tar stream (application and mail volumes only). */
+  volumeArchive(vol: string): Promise<Response> { return this.raw(`/v1/vbackup/${encodeURIComponent(vol)}`, {}, 6 * 3600_000); }
+  /** Puts a tar stream into the volume, emptying it first when `wipe`. */
+  async volumeRestore(vol: string, body: NodeJS.ReadableStream, wipe: boolean): Promise<void> {
+    const init: RequestInit & { duplex: string } = { method: 'PUT', headers: { 'content-type': 'application/x-tar' }, body: body as any, duplex: 'half' };
+    await this.raw(`/v1/vbackup/${encodeURIComponent(vol)}?wipe=${wipe}`, init, 6 * 3600_000);
+  }
+  /** Stores a database backup file (kept elsewhere) so the engine's restore can read it. */
+  async putBackup(file: string, body: NodeJS.ReadableStream): Promise<void> {
+    if (!isBackupFile(file)) throw new Error('Invalid backup file');
+    const init: RequestInit & { duplex: string } = { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: body as any, duplex: 'half' };
+    await this.raw(`/v1/backups/${encodeURIComponent(file)}`, init, 6 * 3600_000);
+  }
+
   // ---- CI ----
   /** Runs a step in a fresh sandboxed container; resolves with the exit code once it ends (ok=false means the agent could not run it at all). */
   ciStep(spec: CIStepSpec, onLine: LineSink = () => {}) { return this.stream('/v1/ci/steps', this.jsonInit(spec), onLine, ((spec.timeoutSec ?? 3600) + 120) * 1000); }

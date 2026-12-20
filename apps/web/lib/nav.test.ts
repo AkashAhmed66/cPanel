@@ -14,7 +14,8 @@ describe('visibleNav', () => {
   });
   it('drops groups that end up empty', () => {
     const names = visibleNav([]).map((g) => g.title);
-    expect(names).not.toContain('SETTINGS');
+    expect(names).not.toContain('EMAIL'); expect(names).not.toContain('ADMINISTRATION'); expect(names).not.toContain('DOMAINS & NETWORK');
+    expect(visibleNav([]).find((g) => g.title === 'SETTINGS')!.items.map((i) => i.label)).toEqual(['API Tokens']); // everyone can manage their own tokens, nothing else
   });
   it('flags modules not built yet as disabled "soon" entries, still visible', () => {
     const all = visibleNav(['apps:view', 'domains:view', 'mail:view', 'databases:view']).flatMap((g) => g.items);

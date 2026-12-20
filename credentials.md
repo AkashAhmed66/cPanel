@@ -21,3 +21,7 @@ Created automatically on first `docker compose up` by the `bootstrap` service. I
 Override any of these via environment variables or a `.env` file next to `docker-compose.yml`: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (min 10 chars), `POSTGRES_PASSWORD`, `SESSION_SECRET` (min 32), `MASTER_KEY` (32 bytes base64), `AGENT_TOKEN` (min 16), `PDNS_API_KEY` (min 16), `PANEL_DNS_PORT`, `PANEL_HTTPS_PORT`, `PANEL_PUBLIC_IP`, `ACME_EMAIL`, `ACME_STAGING`, `PANEL_HTTP_PORT`. The admin password only applies on first start; to reset everything: `docker compose down -v`.
 
 **Do not expose these defaults on a public server.** For one, use `deploy/install.sh`, which generates random secrets and a random admin password.
+
+## Keep a copy of the master key
+
+Backups (Backups page, `docs/backups.md`) and every stored secret are encrypted with `MASTER_KEY`. It is not inside any backup. Without it a backup cannot be read, so store a copy of your real `MASTER_KEY` (from `.env`) somewhere other than this server. The development default in `docker-compose.yml` must never be used on a real server.

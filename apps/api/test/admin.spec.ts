@@ -83,7 +83,7 @@ describe('docker inventory, files and terminal', () => {
     it('downloads stream through with the agent\'s headers', async () => {
       t.agent.fileBody = 'the file contents';
       const r = await call('get', 'files/panel-shop_data/download?path=a.txt', dev).buffer(true).parse((res: any, cb: any) => { let d = ''; res.on('data', (c: Buffer) => (d += c)); res.on('end', () => cb(null, d)); }).expect(200);
-      expect(r.body).toBe('the file contents'); expect(r.headers['content-disposition']).toMatch(/attachment; filename\*=UTF-8''a\.txt/); expect(r.headers['x-content-type-options']).toBeUndefined(); // set by the agent when present
+      expect(r.body).toBe('the file contents'); expect(r.headers['content-disposition']).toMatch(/attachment; filename\*=UTF-8''a\.txt/); expect(r.headers['x-content-type-options']).toBe('nosniff'); expect(r.headers['cache-control']).toBe('no-store');
     });
     it('rejects an upload without a size or beyond the limit, and relays the agent\'s refusals', async () => {
       const V = '/api/files/panel-shop_data/upload?dir=&name=f';

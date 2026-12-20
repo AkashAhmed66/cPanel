@@ -3,13 +3,17 @@ import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { AppModule } from '../src/app.module';
 import { ErrorFilter } from '../src/common/error.filter';
-import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO, SHELL_CONNECT, PIPELINE_REPO, URL_GUARD, HTTP_POST, MAIL_REPO, MAIL_PROVIDER, MAIL_PROBES } from '../src/infra/tokens';
+import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO, TOKEN_REPO, BACKUP_REPO, STORE_FACTORY, PANEL_DUMP, SHELL_CONNECT, PIPELINE_REPO, URL_GUARD, HTTP_POST, MAIL_REPO, MAIL_PROVIDER, MAIL_PROBES } from '../src/infra/tokens';
 import { MemoryDbRepo } from '../src/infra/db.repos';
 import { MemoryMailRepo } from '../src/infra/mail.repos';
 import { MemoryPipelineRepo } from '../src/infra/pipeline.repos';
+import { MemoryTokenRepo } from '../src/infra/token.repos';
+import { MemoryBackupRepo } from '../src/infra/backup.repos';
+import { MemoryStore } from './fake-store';
 import { RunnerService } from '../src/pipelines/runner.service';
 import { PipelinesService } from '../src/pipelines/pipelines.service';
 import { TerminalService, attachTerminal } from '../src/terminal/terminal.service';
+import { BackupService } from '../src/backups/backups.service';
 import { MailService } from '../src/mail/mail.service';
 import { FakeMailServer, FakeProbes, fakeFactory } from './fake-mail';
 import { DatabasesService } from '../src/databases/databases.service';
@@ -119,6 +123,8 @@ export class FakeAgent {
     { name: 'panel-shop_data', driver: 'local', created: '', size: 5, usedBy: ['c1'], kind: 'application', owner: 'shop', access: 'rw', removable: false },
     { name: 'panel-db-blog', driver: 'local', created: '', size: 9, usedBy: ['db-blog'], kind: 'database', owner: 'blog', access: 'ro', removable: false },
     { name: 'cpanel_pgdata', driver: 'local', created: '', size: 1, usedBy: [], kind: 'panel', access: '', removable: false },
+    { name: 'panel-mail-etc', driver: 'local', created: '', size: 3, usedBy: ['mail-server'], kind: 'mail', access: '', removable: false },
+    { name: 'panel-mail-data', driver: 'local', created: '', size: 3, usedBy: ['mail-server'], kind: 'mail', access: '', removable: false },
     { name: 'foreign_vol', driver: 'local', created: '', size: 1, usedBy: [], kind: 'other', access: '', removable: true },
   ];
   networkList: any[] = [{ id: 'abcdef123456', name: 'mynet', driver: 'bridge', scope: 'local', containers: [], protected: false, removable: true }];
@@ -146,6 +152,16 @@ export class FakeAgent {
   async fileDelete(vol: string, p: string) { this.fc('delete', vol, p); }
   async fileDownload(vol: string, p: string) { this.fc('download', vol, p); return new Response(this.fileBody, { headers: { 'content-type': 'application/octet-stream', 'content-disposition': "attachment; filename*=UTF-8''a.txt", 'content-length': String(this.fileBody.length) } }); }
   shellUrl(id: string) { return { url: 'ws://agent/' + id, token: 'x' }; }
+
+  // ---- backups ----
+  volumeData = new Map<string, Buffer>(); archiveError = new Map<string, Error>(); restoredVolumes: { vol: string; bytes: Buffer; wipe: boolean }[] = []; putBackups: { file: string; bytes: Buffer }[] = [];
+  async volumeArchive(vol: string) {
+    this.guard(); const e = this.archiveError.get(vol); if (e) throw e;
+    const { Readable } = await import('node:stream'); const buf = this.volumeData.get(vol) ?? Buffer.from('default-tar-content-for-' + vol);
+    return new Response(Readable.toWeb(Readable.from([buf])) as any);
+  }
+  async volumeRestore(vol: string, body: any, wipe: boolean) { this.guard(); const parts: Buffer[] = []; for await (const ch of body) parts.push(Buffer.from(ch)); this.restoredVolumes.push({ vol, bytes: Buffer.concat(parts), wipe }); }
+  async putBackup(file: string, body: any) { this.guard(); const parts: Buffer[] = []; for await (const ch of body) parts.push(Buffer.from(ch)); this.putBackups.push({ file, bytes: Buffer.concat(parts) }); }
 
   // ---- CI ----
   ciSteps: any[] = []; ciBuilds: any[] = []; ciCanceled: string[] = []; ciRemoved: string[] = []; ciCachesRemoved: string[] = []; ciGate?: Promise<void>;
@@ -183,6 +199,7 @@ export async function makeApp() {
   const mailRepo = new MemoryMailRepo(); const mailServer = new FakeMailServer(); const mailProbes = new FakeProbes();
   const pipelineRepo = new MemoryPipelineRepo(); const hooks = { guardError: undefined as string | undefined, posts: [] as { url: string; body: any }[], status: 200, guarded: [] as string[] };
   const shell = { connect: async (_c: string, _cols: number, _rows: number): Promise<any> => { throw new Error('no shell configured'); }, upstreams: [] as any[], requests: [] as any[] };
+  const tokenRepo = new MemoryTokenRepo(); const backupRepo = new MemoryBackupRepo(); const store = new MemoryStore(); const dumpState = { bytes: Buffer.from('PGDMP-fake-panel-database-dump'), error: undefined as Error | undefined };
   const pdns = new FakePdns();
   // what each DNS server answers, keyed "server|name|type"; unset means "no such record"
   const answers = new Map<string, string[] | Error>();
@@ -192,17 +209,18 @@ export async function makeApp() {
   const mod = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ENV).useValue(env).overrideProvider(KV).useValue(kv)
     .overrideProvider(USER_REPO).useValue(users).overrideProvider(ROLE_REPO).useValue(roles)
-    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).overrideProvider(DOMAIN_REPO).useValue(domainRepo).overrideProvider(DB_REPO).useValue(dbRepo).overrideProvider(SHELL_CONNECT).useValue(async (c: string, cols: number, rows: number) => { shell.requests.push({ c, cols, rows }); return shell.connect(c, cols, rows); }).overrideProvider(PIPELINE_REPO).useValue(pipelineRepo).overrideProvider(URL_GUARD).useValue(async (u: string) => { hooks.guarded.push(u); if (hooks.guardError) throw new Error(hooks.guardError); }).overrideProvider(HTTP_POST).useValue(async (url: string, body: any) => { hooks.posts.push({ url, body }); return hooks.status; }).overrideProvider(MAIL_REPO).useValue(mailRepo).overrideProvider(MAIL_PROVIDER).useValue(fakeFactory(mailServer)).overrideProvider(MAIL_PROBES).useValue(mailProbes).overrideProvider(DNS_RESOLVER).useValue(dns).overrideProvider(PDNS).useValue(pdns).overrideProvider(DNS_QUERY).useValue(dnsQuery).overrideProvider(PROXY_PROBE).useValue(probe.fn).compile();
+    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).overrideProvider(DOMAIN_REPO).useValue(domainRepo).overrideProvider(DB_REPO).useValue(dbRepo).overrideProvider(TOKEN_REPO).useValue(tokenRepo).overrideProvider(BACKUP_REPO).useValue(backupRepo).overrideProvider(STORE_FACTORY).useValue(() => store).overrideProvider(PANEL_DUMP).useValue(() => { const { Readable } = require('node:stream'); if (dumpState.error) return new Readable({ read() { this.destroy(dumpState.error); } }); return Readable.from([dumpState.bytes]); }).overrideProvider(SHELL_CONNECT).useValue(async (c: string, cols: number, rows: number) => { shell.requests.push({ c, cols, rows }); return shell.connect(c, cols, rows); }).overrideProvider(PIPELINE_REPO).useValue(pipelineRepo).overrideProvider(URL_GUARD).useValue(async (u: string) => { hooks.guarded.push(u); if (hooks.guardError) throw new Error(hooks.guardError); }).overrideProvider(HTTP_POST).useValue(async (url: string, body: any) => { hooks.posts.push({ url, body }); return hooks.status; }).overrideProvider(MAIL_REPO).useValue(mailRepo).overrideProvider(MAIL_PROVIDER).useValue(fakeFactory(mailServer)).overrideProvider(MAIL_PROBES).useValue(mailProbes).overrideProvider(DNS_RESOLVER).useValue(dns).overrideProvider(PDNS).useValue(pdns).overrideProvider(DNS_QUERY).useValue(dnsQuery).overrideProvider(PROXY_PROBE).useValue(probe.fn).compile();
   const app = mod.createNestApplication<import('@nestjs/platform-express').NestExpressApplication>({ rawBody: true });
   app.setGlobalPrefix('api'); app.useBodyParser('json', { limit: '3mb' }); app.use(cookieParser()); app.useGlobalFilters(new ErrorFilter());
   await app.init();
   const terminal = app.get(TerminalService); attachTerminal(app.getHttpServer(), terminal);
   const databases = app.get(DatabasesService); databases.opts = { attempts: 3, intervalMs: 1 };
   const runner = app.get(RunnerService); runner.opts = { ...runner.opts, logFlushMs: 1, deployPollMs: 5, deployTimeoutMs: 5000 }; const pipelines = app.get(PipelinesService);
+  const backups = app.get(BackupService); backups.opts = { ...backups.opts, dbPollMs: 5 };
   const mail = app.get(MailService); mail.opts = { attempts: 4, intervalMs: 1 };
   const deploy = app.get(DeployService); deploy.opts = { attempts: 3, intervalMs: 1, stableMs: 0, maxConcurrent: 2 };
   const secrets = new SecretService(env.MASTER_KEY);
   const seed = async (email: string, password: string, role: any) =>
     users.create({ email, passwordHash: await hashPassword(password), role, disabled: false, totpEnabled: false, totpSecretEnc: null, recoveryHashes: [] });
-  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy, domainRepo, dns, probe, pdns, answers, dbRepo, databases, mail, mailRepo, mailServer, mailProbes, pipelineRepo, runner, pipelines, hooks, shell, terminal };
+  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy, domainRepo, dns, probe, pdns, answers, dbRepo, databases, mail, mailRepo, mailServer, mailProbes, pipelineRepo, runner, pipelines, hooks, shell, terminal, tokenRepo, backupRepo, store, dumpState, backups };
 }

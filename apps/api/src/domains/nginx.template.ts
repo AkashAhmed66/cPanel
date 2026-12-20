@@ -74,6 +74,9 @@ export function canonicalRedirect(url: string): string { const u = new URL(url);
 const GZIP_TYPES = 'text/plain text/css text/xml text/javascript application/javascript application/json application/xml image/svg+xml';
 const STATIC_EXT = 'css|js|mjs|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf';
 
+/** Sent with every page and API response of the panel itself. Next.js needs inline scripts and styles; everything else is same-origin only, and the panel cannot be framed. */
+export const PANEL_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+
 function forwardHeaders(ws: boolean): string[] {
   return [
     '    proxy_http_version 1.1;', '    proxy_set_header Host $host;', '    proxy_set_header X-Real-IP $remote_addr;',
@@ -88,10 +91,12 @@ function proxyBlock(t: SiteTarget, o: DomainOptions): string {
     return [
       '  set $panel_api http://api:4000;', '  set $panel_web http://web:3000;',
       // admin tools are checked against the panel session, exactly as on the default host
+      '  add_header X-Content-Type-Options "nosniff" always;', '  add_header X-Frame-Options "DENY" always;', '  add_header Referrer-Policy "same-origin" always;', '  add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;',
+      `  add_header Content-Security-Policy "${PANEL_CSP}" always;`,
       '  location = /_tool_auth { internal; proxy_pass $panel_api/api/tools/auth; proxy_pass_request_body off; proxy_set_header Content-Length ""; proxy_set_header Cookie $http_cookie; }',
       '  location ~ ^/tools/adminer/(?<tool_slug>[a-z0-9-]+)/(?<tool_rest>.*)$ {', '    auth_request /_tool_auth;', '    set $adminer_upstream http://tool-adminer-$tool_slug:8080;', '    proxy_pass $adminer_upstream/$tool_rest$is_args$args;', '    proxy_set_header Host $host;', '  }',
-      '  location = /api/terminal/ws {', '    proxy_pass $panel_api;', ...forwardHeaders(true), '    proxy_read_timeout 3h;', '    proxy_send_timeout 3h;', '    proxy_buffering off;', '  }',
-      '  location /api/ {', '    proxy_pass $panel_api;', ...forwardHeaders(false), '    proxy_read_timeout 120s;', '    proxy_request_buffering off;', '  }',
+      '  location = /api/terminal/ws {', '    proxy_pass $panel_api;', ...forwardHeaders(true), '    proxy_set_header X-Forwarded-Host $http_host;', '    proxy_read_timeout 3h;', '    proxy_send_timeout 3h;', '    proxy_buffering off;', '  }',
+      '  location /api/ {', '    proxy_pass $panel_api;', ...forwardHeaders(false), '    proxy_set_header X-Forwarded-Host $http_host;', '    proxy_read_timeout 120s;', '    proxy_request_buffering off;', '  }',
       '  location / {', '    proxy_pass $panel_web;', ...forwardHeaders(ws), '  }',
     ].join('\n');
   }

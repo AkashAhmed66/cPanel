@@ -41,7 +41,7 @@ var ErrInUse = errors.New("in use")
 // the feature that owns them (deleting the database, the application, the mail server).
 func VolumeKind(name string, labels map[string]string) (kind, owner string) {
 	switch {
-	case strings.HasPrefix(name, "cpanel_") || name == "panel-backups":
+	case strings.HasPrefix(name, "cpanel_") || name == "panel-backups" || name == "panel-local-backups":
 		return KindPanel, ""
 	case strings.HasPrefix(name, "panel-db-"):
 		return KindDatabase, strings.TrimPrefix(name, "panel-db-")

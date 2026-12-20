@@ -4,6 +4,7 @@ export const PERMISSIONS = [
   'databases:view', 'databases:manage',
   'mail:view', 'mail:manage',
   'pipelines:view', 'pipelines:manage', 'pipelines:run',
+  'backups:view', 'backups:manage', 'backups:restore',
   'domains:view', 'domains:manage',
   'users:view', 'users:manage', 'roles:manage',
   'audit:view', 'settings:manage', 'terminal:use',

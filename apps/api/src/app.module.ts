@@ -1,8 +1,9 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AuditService } from './audit/audit.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthGuard } from './auth/auth.guard';
+import { OriginGuard } from './auth/origin.guard';
 import { AuthService } from './auth/auth.service';
 import { RateLimiter } from './auth/rate-limit.service';
 import { SessionStore } from './auth/session.store';
@@ -30,6 +31,10 @@ import { DockerAdminController } from './docker/admin.controller';
 import { FilesController } from './files/files.controller';
 import { TerminalController } from './terminal/terminal.controller';
 import { TerminalService } from './terminal/terminal.service';
+import { TokensController } from './tokens/tokens.controller';
+import { TokensService } from './tokens/tokens.service';
+import { BackupsController } from './backups/backups.controller';
+import { BackupService } from './backups/backups.service';
 import { DefinitionRegistry } from './services/registry';
 import { DnsController } from './dns/dns.controller';
 import { DnsService } from './dns/dns.service';
@@ -42,9 +47,14 @@ import { Public } from './rbac/decorators';
 
 @Module({
   imports: [InfraModule],
-  controllers: [HealthController, AuthController, UsersController, ServerController, DockerController, AppsController, RegistriesController, DomainsController, DnsController, DatabasesController, MailController, PipelinesController, DockerAdminController, FilesController, TerminalController],
-  providers: [AuditService, SessionStore, RateLimiter, TotpService, AuthService, UsersService, AppsService, DeployService, RegistriesService, DomainsService, DnsService, DatabasesService, MailService, PipelinesService, RunnerService, TerminalService, DefinitionRegistry, CertsService, NginxService, RenewalService,
-    { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionsGuard }],
+  controllers: [HealthController, AuthController, UsersController, ServerController, DockerController, AppsController, RegistriesController, DomainsController, DnsController, DatabasesController, MailController, PipelinesController, DockerAdminController, FilesController, TerminalController, TokensController, BackupsController],
+  providers: [AuditService, SessionStore, RateLimiter, TotpService, AuthService, UsersService, AppsService, DeployService, RegistriesService, DomainsService, DnsService, DatabasesService, MailService, PipelinesService, RunnerService, TerminalService, TokensService, BackupService, DefinitionRegistry, CertsService, NginxService, RenewalService,
+    { provide: APP_GUARD, useClass: OriginGuard }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionsGuard }],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    // API responses are data for the panel's own pages: never sniffed into another type, never cached by a browser or a shared proxy
+    consumer.apply((_req: unknown, res: { setHeader(k: string, v: string): void }, next: () => void) => { res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Cache-Control', 'no-store'); next(); }).forRoutes('*');
+  }
+}
 void Public;

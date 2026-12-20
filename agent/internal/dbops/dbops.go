@@ -432,3 +432,28 @@ func (s *Service) Delete(file string) error {
 	}
 	return nil
 }
+
+// Put stores a backup file that was kept elsewhere so Restore can read it. The name is validated like any backup file and the file
+// is written aside first, so a failed transfer never leaves a half-written backup behind.
+func (s *Service) Put(file string, r io.Reader) error {
+	p, err := s.path(file)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(s.BackupDir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(s.BackupDir, ".upload-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := io.Copy(tmp, r); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), p)
+}

@@ -49,6 +49,7 @@ type srv struct {
 	admin  docker.Admin
 	files  docker.Files
 	execer docker.Execer
+	vb     docker.VolumeBackups
 }
 
 func New(cfg Config, d Docker, m Metrics) http.Handler {
@@ -64,6 +65,9 @@ func New(cfg Config, d Docker, m Metrics) http.Handler {
 	}
 	if c, ok := any(d).(docker.Execer); ok {
 		s.execer = c
+	}
+	if c, ok := any(d).(docker.VolumeBackups); ok {
+		s.vb = c
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
@@ -84,6 +88,7 @@ func New(cfg Config, d Docker, m Metrics) http.Handler {
 	s.dbRoutes(mux)
 	s.ciRoutes(mux)
 	s.adminRoutes(mux)
+	s.vbackupRoutes(mux)
 	return auth(cfg.Token, mux)
 }
 

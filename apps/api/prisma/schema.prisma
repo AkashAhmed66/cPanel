@@ -49,6 +49,9 @@ model ApiToken {
   expiresAt  DateTime?
   revokedAt  DateTime?
   createdAt  DateTime  @default(now())
+  prefix     String    @default("")
+  lastUsedAt DateTime?
+  rateLimit  Int       @default(120)
 }
 
 model SystemSetting {
@@ -353,4 +356,52 @@ model PipelineSecret {
   valueEnc   String
   createdAt  DateTime @default(now())
   @@unique([pipelineId, name])
+}
+
+model BackupTarget {
+  id         String           @id @default(uuid())
+  name       String           @unique
+  kind       String // local | s3 | sftp
+  configEnc  String
+  createdAt  DateTime         @default(now())
+  runs       BackupRun[]
+  schedules  BackupSchedule[]
+}
+
+model BackupSchedule {
+  id         String       @id @default(uuid())
+  name       String       @unique
+  cron       String
+  targetId   String
+  target     BackupTarget @relation(fields: [targetId], references: [id], onDelete: Restrict)
+  items      String[]
+  keepLast   Int          @default(7)
+  keepDays   Int?
+  verify     Boolean      @default(true)
+  enabled    Boolean      @default(true)
+  lastRunAt  DateTime?
+  createdAt  DateTime     @default(now())
+  runs       BackupRun[]
+}
+
+model BackupRun {
+  id         String          @id @default(uuid())
+  targetId   String
+  target     BackupTarget    @relation(fields: [targetId], references: [id], onDelete: Restrict)
+  scheduleId String?
+  schedule   BackupSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  status     String          @default("running") // running | succeeded | partial | failed
+  trigger    String // manual | schedule
+  prefix     String
+  items      Json            @default("[]")
+  requested  String[]
+  sizeBytes  BigInt?
+  error      String?
+  log        String          @default("")
+  actorId    String?
+  verifiedAt DateTime?
+  verifyOk   Boolean?
+  startedAt  DateTime        @default(now())
+  finishedAt DateTime?
+  @@index([startedAt])
 }
