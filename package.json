@@ -6,7 +6,8 @@
     "dev:infra": "docker compose -f docker-compose.dev.yml up -d",
     "lint": "pnpm -r lint",
     "test": "pnpm -r --if-present test",
-    "build": "pnpm -r --if-present build"
+    "build": "pnpm -r --if-present build",
+    "e2e": "vitest run --config e2e/vitest.config.ts"
   },
   "devDependencies": { "typescript": "^5.6.0", "vitest": "^2.1.0", "@types/node": "^22.0.0" }
 }
