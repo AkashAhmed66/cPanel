@@ -9,13 +9,15 @@ import { PrismaAppRepo } from './apps.repos';
 import { PrismaDomainRepo } from './domain.repos';
 import { PrismaDbRepo } from './db.repos';
 import { PrismaMailRepo } from './mail.repos';
+import { PrismaPipelineRepo } from './pipeline.repos';
+import { guardPublicUrl, postJson } from '../pipelines/notify';
 import { StalwartProvider } from '../mail/stalwart.provider';
 import { makeMailProbes } from '../mail/probes';
 import { DisabledPdns, PdnsClient } from '../dns/pdns.client';
 import { makeDnsQuery } from '../dns/dns.query';
 import { RedisKv } from './kv';
 import { PrismaAuditStore, PrismaRoleRepo, PrismaUserRepo } from './prisma.repos';
-import { AGENT, APP_REPO, AUDIT_STORE, DB_REPO, MAIL_PROBES, MAIL_PROVIDER, MAIL_REPO, DNS_QUERY, DNS_RESOLVER, DOMAIN_REPO, PDNS, PROXY_PROBE, ENV, KV, METRICS_STORE, PRISMA, ROLE_REPO, SECRETS, USER_REPO } from './tokens';
+import { AGENT, APP_REPO, AUDIT_STORE, DB_REPO, MAIL_PROBES, MAIL_PROVIDER, MAIL_REPO, PIPELINE_REPO, URL_GUARD, HTTP_POST, DNS_QUERY, DNS_RESOLVER, DOMAIN_REPO, PDNS, PROXY_PROBE, ENV, KV, METRICS_STORE, PRISMA, ROLE_REPO, SECRETS, USER_REPO } from './tokens';
 
 // Production wiring. Tests override these tokens with in-memory fakes (test/helpers.ts).
 @Global()
@@ -31,6 +33,9 @@ import { AGENT, APP_REPO, AUDIT_STORE, DB_REPO, MAIL_PROBES, MAIL_PROVIDER, MAIL
     { provide: ROLE_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaRoleRepo(db) },
     { provide: APP_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaAppRepo(db) },
     { provide: DB_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaDbRepo(db) },
+    { provide: PIPELINE_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaPipelineRepo(db) },
+    { provide: URL_GUARD, useValue: guardPublicUrl },
+    { provide: HTTP_POST, useValue: postJson },
     { provide: MAIL_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaMailRepo(db) },
     { provide: MAIL_PROVIDER, useValue: (url: string, user: string, secret: string) => new StalwartProvider(url, user, secret) },
     { provide: MAIL_PROBES, useFactory: () => makeMailProbes() },
@@ -48,6 +53,6 @@ import { AGENT, APP_REPO, AUDIT_STORE, DB_REPO, MAIL_PROBES, MAIL_PROVIDER, MAIL
     },
     { provide: AUDIT_STORE, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaAuditStore(db) },
   ],
-  exports: [ENV, PRISMA, KV, SECRETS, AGENT, METRICS_STORE, USER_REPO, ROLE_REPO, AUDIT_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO, MAIL_REPO, MAIL_PROVIDER, MAIL_PROBES],
+  exports: [ENV, PRISMA, KV, SECRETS, AGENT, METRICS_STORE, USER_REPO, ROLE_REPO, AUDIT_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO, MAIL_REPO, MAIL_PROVIDER, MAIL_PROBES, PIPELINE_REPO, URL_GUARD, HTTP_POST],
 })
 export class InfraModule {}

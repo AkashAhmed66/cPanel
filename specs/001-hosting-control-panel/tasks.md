@@ -110,6 +110,7 @@ Format: `T### [P] [Area] description` — `[P]` = parallelizable with neighbours
 **Exit gate:** SRS §30 Email checklist.
 
 ## Phase 6 — CI/CD
+**Status (verified against real Docker, a real Git server over HTTP, real GitHub/GitLab-style webhook requests; see `docs/ci-cd.md`):** DONE = T500 (pipelines, runs, steps, secrets), T501 (strict YAML schema with step-level messages), T502 (sandboxed runner: one fresh container per step with no socket, no capabilities, no panel network, memory/process/time/output limits; checkout, run, build-image, deploy-and-wait-healthy, approval, notify), T503 (visual builder that round-trips with the YAML), T504 (GitHub HMAC, GitLab token and generic webhooks with branch filters and duplicate-delivery protection; manual; cron schedules), T505 partial (approvals, retry, cancel, per-pipeline caches kept between runs; no artifact storage), T506 partial (GitLab webhooks and tokens, no merge-request or tag triggers), T507 (secrets encrypted, scoped per step, masked in logs), T508 (run list, step logs, approve/reject/cancel/retry, webhook failure notifications; no email). Exit gate met: push → webhook → build → approval → deploy ran end to end on a real host and failures are reported. NOT BUILT = artifacts, email notifications, image cleanup, an HTTP health step.
 - T500 Schema: pipelines, pipeline_runs, secrets, artifacts
 - T501 Pipeline model + YAML schema + parser/validator
 - T502 Runner executing steps in isolated build containers (checkout, deps, lint, test, build, image, deploy, health, notify)

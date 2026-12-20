@@ -52,7 +52,7 @@ export class DeployService implements OnModuleInit {
     return { port: a.port, hostPort: a.hostPort, memoryMb: a.memoryMb, cpus: a.cpus, restart: a.restart, composeEnc: a.composeEnc, env: Object.fromEntries(env.map((e) => [e.key, { valueEnc: e.valueEnc, secret: e.secret }])) };
   }
 
-  private async begin(actor: string, appId: string, trigger: 'manual' | 'rollback', imageRef: string | null, snapshot?: Snapshot) {
+  private async begin(actor: string, appId: string, trigger: 'manual' | 'rollback' | 'pipeline', imageRef: string | null, snapshot?: Snapshot) {
     const a = await this.repo.getApp(appId);
     if (!a) throw new NotFoundException('Application not found');
     if (a.status === 'deploying') throw new ConflictException('A deployment is already in progress for this application');
@@ -73,6 +73,29 @@ export class DeployService implements OnModuleInit {
     if (a.sourceType === 'compose') this.launchStack(dep.id, true);
     else this.launch(dep.id, async (line) => this.resolveImage(a, dep, archive, line));
     return dep;
+  }
+
+  /** Deploys an image a pipeline just built (it exists on this host only, so it is never pulled). Compose applications cannot take a single image. */
+  async deployImage(actor: string, appId: string, imageRef: string, note: string) {
+    const a0 = await this.repo.getApp(appId);
+    if (!a0) throw new NotFoundException('Application not found');
+    if (a0.sourceType === 'compose') throw new BadRequestException('A pipeline cannot deploy a single image to a compose application');
+    const { dep } = await this.begin(actor, appId, 'pipeline', imageRef);
+    await this.audit.record({ actorId: actor, action: 'app.deploy', target: appId, meta: { deployment: dep.number, pipeline: note } });
+    this.launch(dep.id, async (line) => { line(`Deploying ${imageRef} (${note})`); return imageRef; });
+    return dep;
+  }
+
+  /** Waits until a deployment is live or has failed. */
+  async waitForDeployment(depId: string, timeoutMs = 10 * 60_000, pollMs = 1000): Promise<DeploymentRecord> {
+    const until = Date.now() + timeoutMs;
+    for (;;) {
+      const d = await this.repo.getDeployment(depId);
+      if (!d) throw new NotFoundException('Deployment not found');
+      if (['live', 'failed', 'superseded'].includes(d.status)) return d;
+      if (Date.now() > until) throw new Error('The deployment did not finish in time');
+      await sleep(pollMs);
+    }
   }
 
   async rollback(actor: string, appId: string, targetId: string) {

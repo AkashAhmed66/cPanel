@@ -29,5 +29,8 @@ export class PrismaAuditStore implements AuditStore {
 
 /** Idempotent: creates missing roles with defaults; never overwrites customised permissions. */
 export async function seedRoles(db: PrismaClient) {
-  for (const name of ROLES) await db.role.upsert({ where: { name }, update: {}, create: { name, permissions: [...ROLE_DEFAULTS[name]] } });
+  // The two full-access roles always follow the catalog, so a permission added by an upgrade (say, pipelines) is never missing from the
+  // people who run the panel. Other roles are left as an administrator configured them; new permissions are granted in the UI.
+  const followCatalog = new Set(['super_admin', 'administrator']);
+  for (const name of ROLES) await db.role.upsert({ where: { name }, update: followCatalog.has(name) ? { permissions: [...ROLE_DEFAULTS[name]] } : {}, create: { name, permissions: [...ROLE_DEFAULTS[name]] } });
 }

@@ -11,7 +11,7 @@ import { seedRoles } from './infra/prisma.repos';
 
 async function bootstrap() {
   const env = parseEnv(process.env);
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true }); // webhook signatures are computed over the exact bytes sent
   app.setGlobalPrefix('api');
   app.useBodyParser('json', { limit: '3mb' }); // zone-file imports are up to 2 MB
   app.use(cookieParser());

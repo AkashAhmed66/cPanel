@@ -32,7 +32,14 @@ export type StackAction = 'start' | 'stop' | 'restart';
 const STACK = /^panel-[a-z0-9][a-z0-9-]{0,40}$/;
 export const isStackName = (s: string) => STACK.test(s);
 
-export interface BuildResult { ok: boolean; image?: string; detected?: string; port?: number; error?: string }
+export interface BuildResult { ok: boolean; image?: string; detected?: string; port?: number; error?: string; exitCode?: number; timedOut?: boolean; canceled?: boolean; truncated?: boolean }
+
+/** One sandboxed pipeline step. The agent has no field for privileges, mounts or networks: the sandbox is fixed on its side. */
+export interface CIStepSpec {
+  run: string; image: string; script: string; env?: Record<string, string>; workdir?: string; memoryMb?: number; cpus?: number; timeoutSec?: number; noNetwork?: boolean;
+  cachePrefix?: string; caches?: { name: string; path: string }[];
+}
+export interface CIBuildSpec { run: string; context?: string; dockerfile?: string; tag: string; buildArgs?: Record<string, string> }
 export interface GitBuildSpec { url: string; branch?: string; token?: string; tag: string; dockerfile?: string; root?: string; buildArgs?: Record<string, string>; registries?: RegistryAuth[] }
 export type LineSink = (line: string) => void;
 const RESULT = '@@RESULT ';
@@ -129,6 +136,15 @@ export class AgentClient {
   async issueCert(req: { domains: string[]; email: string; directoryUrl: string; account?: AcmeAccount; challenge?: 'http-01' | 'dns-01' }): Promise<IssueResult> { return (await this.raw('/v1/acme/issue', this.jsonInit(req), 5 * 60_000)).json() as Promise<IssueResult>; }
   async revokeCert(req: { fullchain: string; directoryUrl: string; account: AcmeAccount }): Promise<void> { await this.raw('/v1/acme/revoke', this.jsonInit(req), 60_000); }
   async attachNetwork(container: string, network: string, alias: string): Promise<void> { this.ref(container); await this.raw('/v1/networks/attach', this.jsonInit({ container, network, alias }), 30_000); }
+
+  // ---- CI ----
+  /** Runs a step in a fresh sandboxed container; resolves with the exit code once it ends (ok=false means the agent could not run it at all). */
+  ciStep(spec: CIStepSpec, onLine: LineSink = () => {}) { return this.stream('/v1/ci/steps', this.jsonInit(spec), onLine, ((spec.timeoutSec ?? 3600) + 120) * 1000); }
+  /** Builds an image from a run's workspace. */
+  ciBuild(spec: CIBuildSpec, onLine: LineSink = () => {}) { return this.stream('/v1/ci/builds', this.jsonInit(spec), onLine, 30 * 60_000); }
+  async ciCancel(run: string): Promise<void> { await this.raw(`/v1/ci/runs/${encodeURIComponent(run)}/cancel`, { method: 'POST' }, 30_000); }
+  async ciRemove(run: string): Promise<void> { await this.raw(`/v1/ci/runs/${encodeURIComponent(run)}`, { method: 'DELETE' }, 60_000); }
+  async ciRemoveCache(prefix: string, name: string): Promise<void> { await this.raw(`/v1/ci/caches/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}`, { method: 'DELETE' }, 60_000); }
 
   // ---- databases ----
   /** One operation from the agent's fixed catalogue (users, databases, version). Never a free-form command. */

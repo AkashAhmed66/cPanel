@@ -112,7 +112,7 @@ model Deployment {
   app           Application @relation(fields: [appId], references: [id], onDelete: Cascade)
   number        Int
   status        String // queued | building | starting | live | failed | superseded
-  trigger       String // manual | rollback
+  trigger       String // manual | rollback | pipeline
   imageRef      String?
   containerId   String?
   containerName String?
@@ -279,4 +279,78 @@ model MailDomain {
   providerId   String
   dnsPublished Boolean  @default(false)
   createdAt    DateTime @default(now())
+}
+
+model Pipeline {
+  id              String   @id @default(uuid())
+  name            String
+  slug            String   @unique
+  appId           String?
+  provider        String   @default("generic") // github | gitlab | generic
+  gitUrl          String
+  gitBranch       String   @default("main")
+  gitTokenEnc     String?
+  webhookSecretEnc String
+  yaml            String
+  enabled         Boolean  @default(true)
+  runCounter      Int      @default(0)
+  lastScheduledAt DateTime?
+  createdBy       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  runs            PipelineRun[]
+  secrets         PipelineSecret[]
+}
+
+model PipelineRun {
+  id            String    @id @default(uuid())
+  pipelineId    String
+  pipeline      Pipeline  @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  number        Int
+  key           String    @unique // names the run's workspace in the agent
+  status        String    @default("queued") // queued | running | waiting_approval | succeeded | failed | canceled
+  trigger       String // manual | webhook | schedule | retry
+  ref           String
+  commitSha     String?
+  commitMessage String?
+  actorId       String?
+  yaml          String
+  imageRef      String?
+  deploymentId  String?
+  error         String?
+  cancelRequested Boolean @default(false)
+  createdAt     DateTime  @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  steps         PipelineStep[]
+  @@unique([pipelineId, number])
+  @@index([pipelineId, createdAt])
+}
+
+model PipelineStep {
+  id         String      @id @default(uuid())
+  runId      String
+  run        PipelineRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  position   Int
+  stepId     String
+  name       String
+  kind       String // checkout | run | build-image | deploy | approval | notify
+  status     String      @default("pending") // pending | running | waiting | succeeded | failed | skipped | canceled
+  exitCode   Int?
+  error      String?
+  log        String      @default("")
+  decidedBy  String?
+  startedAt  DateTime?
+  finishedAt DateTime?
+  @@unique([runId, position])
+}
+
+model PipelineSecret {
+  id         String   @id @default(uuid())
+  pipelineId String
+  pipeline   Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  name       String
+  valueEnc   String
+  createdAt  DateTime @default(now())
+  @@unique([pipelineId, name])
 }

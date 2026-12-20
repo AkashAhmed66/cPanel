@@ -11,7 +11,7 @@ export const NAV: NavGroup[] = [
     { label: 'Git Repositories', href: '/git', perm: 'apps:view', soon: true } ] },
   { title: 'DEPLOYMENTS', items: [
     { label: 'Deployment History', href: '/deployments', perm: 'apps:view', soon: true },
-    { label: 'CI/CD Pipelines', href: '/pipelines', perm: 'apps:view', soon: true } ] },
+    { label: 'CI/CD Pipelines', href: '/pipelines', perm: 'pipelines:view' } ] },
   { title: 'INFRASTRUCTURE', items: [
     { label: 'Containers', href: '/docker/containers', perm: 'docker:view' },
     { label: 'Images', href: '/docker/images', perm: 'docker:view', soon: true },

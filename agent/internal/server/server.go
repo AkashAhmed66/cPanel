@@ -45,10 +45,14 @@ type srv struct {
 	st   stack.Runner
 	edge *edge.Manager
 	db   *dbops.Service
+	ci   docker.CI // nil when the engine does not support it (tests)
 }
 
 func New(cfg Config, d Docker, m Metrics) http.Handler {
 	s := &srv{d: d, dep: d, m: m, st: cfg.Stacks, edge: cfg.Edge, db: cfg.DB}
+	if c, ok := any(d).(docker.CI); ok {
+		s.ci = c
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /v1/metrics", s.metrics)
@@ -66,6 +70,7 @@ func New(cfg Config, d Docker, m Metrics) http.Handler {
 	s.stackRoutes(mux)
 	s.edgeRoutes(mux)
 	s.dbRoutes(mux)
+	s.ciRoutes(mux)
 	return auth(cfg.Token, mux)
 }
 

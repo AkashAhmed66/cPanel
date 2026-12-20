@@ -21,8 +21,8 @@ describe('visibleNav', () => {
     expect(all.find((i) => i.label === 'Git Repositories')?.soon).toBe(true);
   });
   it('implemented entries are never flagged soon', () => {
-    const all = visibleNav(['server:view', 'docker:view', 'users:view', 'apps:view', 'mail:view']).flatMap((g) => g.items);
-    for (const l of ['Overview', 'Containers', 'Users & Permissions', 'Applications', 'Mail Server', 'Mailboxes']) expect(all.find((i) => i.label === l)?.soon).toBeFalsy();
+    const all = visibleNav(['server:view', 'docker:view', 'users:view', 'apps:view', 'mail:view', 'pipelines:view']).flatMap((g) => g.items);
+    for (const l of ['Overview', 'Containers', 'Users & Permissions', 'Applications', 'Mail Server', 'Mailboxes', 'CI/CD Pipelines']) expect(all.find((i) => i.label === l)?.soon).toBeFalsy();
   });
   it('every nav permission exists in the shared catalog', async () => {
     const { PERMISSIONS } = await import('@panel/shared');

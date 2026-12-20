@@ -3,6 +3,7 @@ export const PERMISSIONS = [
   'apps:view', 'apps:manage', 'apps:deploy',
   'databases:view', 'databases:manage',
   'mail:view', 'mail:manage',
+  'pipelines:view', 'pipelines:manage', 'pipelines:run',
   'domains:view', 'domains:manage',
   'users:view', 'users:manage', 'roles:manage',
   'audit:view', 'settings:manage', 'terminal:use',
@@ -18,7 +19,7 @@ const views = PERMISSIONS.filter((p) => p.endsWith(':view') && !SENSITIVE_VIEWS.
 export const ROLE_DEFAULTS: Record<RoleName, readonly Permission[]> = {
   super_admin: PERMISSIONS,
   administrator: PERMISSIONS.filter((p) => p !== 'roles:manage' && p !== 'terminal:use'),
-  developer: ['server:view', 'docker:view', 'apps:view', 'apps:manage', 'apps:deploy', 'databases:view', 'domains:view'],
+  developer: ['server:view', 'docker:view', 'apps:view', 'apps:manage', 'apps:deploy', 'databases:view', 'domains:view', 'pipelines:view', 'pipelines:manage', 'pipelines:run'],
   database_admin: ['server:view', 'docker:view', 'databases:view', 'databases:manage'],
   email_admin: ['server:view', 'mail:view', 'mail:manage', 'domains:view'],
   viewer: views,

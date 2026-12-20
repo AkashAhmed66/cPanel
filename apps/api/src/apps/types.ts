@@ -21,7 +21,7 @@ export interface Snapshot {
 }
 export interface RegistryRecord { id: string; name: string; server: string; username: string; passwordEnc: string; createdAt: Date }
 export interface DeploymentRecord {
-  id: string; appId: string; number: number; status: DeploymentStatus; trigger: 'manual' | 'rollback';
+  id: string; appId: string; number: number; status: DeploymentStatus; trigger: 'manual' | 'rollback' | 'pipeline';
   imageRef: string | null; containerId: string | null; containerName: string | null; hostPort: number | null;
   log: string; error: string | null; snapshot: Snapshot; actorId: string | null; createdAt: Date; finishedAt: Date | null;
 }
