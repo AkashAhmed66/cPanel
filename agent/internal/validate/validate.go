@@ -4,6 +4,7 @@ package validate
 import (
 	"errors"
 	"regexp"
+	"strings"
 )
 
 var containerRef = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
@@ -57,4 +58,14 @@ func containsDotDot(s string) bool {
 		}
 	}
 	return false
+}
+
+var gitRef = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$`)
+
+// GitRef accepts a branch or tag name for the updater: no leading dash (an option), no "..", no spaces or shell characters.
+func GitRef(s string) error {
+	if !gitRef.MatchString(s) || containsDotDot(s) || strings.HasSuffix(s, "/") || strings.HasSuffix(s, ".lock") {
+		return errors.New("invalid branch or tag name")
+	}
+	return nil
 }

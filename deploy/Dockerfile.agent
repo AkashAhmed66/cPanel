@@ -5,7 +5,7 @@ RUN go mod download
 COPY agent/ .
 RUN CGO_ENABLED=0 go build -trimpath -o /panel-agent ./cmd/agent
 FROM alpine:3.20
-RUN apk add --no-cache ca-certificates wget git docker-cli docker-cli-compose
+RUN apk add --no-cache ca-certificates wget git docker-cli docker-cli-compose bash jq coreutils findutils
 COPY --from=build /panel-agent /usr/local/bin/panel-agent
 ENV AGENT_ADDR=0.0.0.0:7788
 EXPOSE 7788

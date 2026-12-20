@@ -58,6 +58,11 @@ export type ContainerAction = 'start' | 'stop' | 'restart';
 
 const REF = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
 export const isContainerRef = (s: string) => REF.test(s);
+export interface UpdaterRequest { action: 'check' | 'apply' | 'rollback'; ref?: string; restoreDb?: boolean; actor: string }
+export interface UpdaterStatus {
+  state: 'none' | 'running' | 'exited'; exitCode: number; action: string; ref: string; actor: string; startedAt: string; finishedAt: string; log: string;
+  project: { dir: string; name: string; mountable: boolean };
+}
 
 export class AgentClient {
   constructor(private baseUrl: string, private token: string, private timeoutMs = 15_000) {}
@@ -190,6 +195,11 @@ export class AgentClient {
     const init: RequestInit & { duplex: string } = { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: body as any, duplex: 'half' };
     await this.raw(`/v1/backups/${encodeURIComponent(file)}`, init, 6 * 3600_000);
   }
+
+  // ---- updater ----
+  /** Starts the panel's updater container (check, apply or rollback). Resolves once it has started; progress is read with `updater()`. */
+  async startUpdater(req: UpdaterRequest): Promise<void> { await this.raw('/v1/updater', this.jsonInit(req)); }
+  updater(tail = 400) { return this.json<UpdaterStatus>(`/v1/updater?tail=${Math.max(1, Math.min(5000, Math.trunc(tail)))}`); }
 
   // ---- CI ----
   /** Runs a step in a fresh sandboxed container; resolves with the exit code once it ends (ok=false means the agent could not run it at all). */

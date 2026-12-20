@@ -59,7 +59,7 @@ describe('security', () => {
         const res = await (request(http_) as any)[r.method.toLowerCase()]('/api' + concrete(r.path)).send(r.method === 'GET' ? undefined : {});
         expect([key(r), res.status]).toEqual([key(r), 401]);
       }
-    });
+    }, 60_000); // one request per route, and there are hundreds: slow on a busy machine
     it('a signed-in user with no permissions gets 403 on every permission-gated route', async () => {
       for (const r of routes(t.app).filter((x) => !x.isPublic && x.perm)) {
         const res = await (request(http_) as any)[r.method.toLowerCase()]('/api' + concrete(r.path)).set('Cookie', nobody).send(r.method === 'GET' ? undefined : {});

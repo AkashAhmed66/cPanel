@@ -163,6 +163,12 @@ export class FakeAgent {
   async volumeRestore(vol: string, body: any, wipe: boolean) { this.guard(); const parts: Buffer[] = []; for await (const ch of body) parts.push(Buffer.from(ch)); this.restoredVolumes.push({ vol, bytes: Buffer.concat(parts), wipe }); }
   async putBackup(file: string, body: any) { this.guard(); const parts: Buffer[] = []; for await (const ch of body) parts.push(Buffer.from(ch)); this.putBackups.push({ file, bytes: Buffer.concat(parts) }); }
 
+  // ---- updater ----
+  updaterRequests: any[] = []; updaterError: Error | null = null;
+  updaterStatus: any = { state: 'none', exitCode: 0, action: '', ref: '', actor: '', startedAt: '', finishedAt: '', log: '', project: { dir: '/opt/panel', name: 'panel', mountable: true } };
+  async startUpdater(req: any) { this.guard(); if (this.updaterError) throw this.updaterError; this.updaterRequests.push(req); }
+  async updater(_tail = 400) { this.guard(); if (this.updaterError && /501/.test(this.updaterError.message)) throw this.updaterError; return this.updaterStatus; }
+
   // ---- CI ----
   ciSteps: any[] = []; ciBuilds: any[] = []; ciCanceled: string[] = []; ciRemoved: string[] = []; ciCachesRemoved: string[] = []; ciGate?: Promise<void>;
   /** Decides what a step does. Return lines to print and an exit code; throw to make the agent fail. */

@@ -35,6 +35,8 @@ import { TokensController } from './tokens/tokens.controller';
 import { TokensService } from './tokens/tokens.service';
 import { BackupsController } from './backups/backups.controller';
 import { BackupService } from './backups/backups.service';
+import { UpdatesController } from './updates/updates.controller';
+import { UpdatesService } from './updates/updates.service';
 import { DefinitionRegistry } from './services/registry';
 import { DnsController } from './dns/dns.controller';
 import { DnsService } from './dns/dns.service';
@@ -47,8 +49,8 @@ import { Public } from './rbac/decorators';
 
 @Module({
   imports: [InfraModule],
-  controllers: [HealthController, AuthController, UsersController, ServerController, DockerController, AppsController, RegistriesController, DomainsController, DnsController, DatabasesController, MailController, PipelinesController, DockerAdminController, FilesController, TerminalController, TokensController, BackupsController],
-  providers: [AuditService, SessionStore, RateLimiter, TotpService, AuthService, UsersService, AppsService, DeployService, RegistriesService, DomainsService, DnsService, DatabasesService, MailService, PipelinesService, RunnerService, TerminalService, TokensService, BackupService, DefinitionRegistry, CertsService, NginxService, RenewalService,
+  controllers: [HealthController, AuthController, UsersController, ServerController, DockerController, AppsController, RegistriesController, DomainsController, DnsController, DatabasesController, MailController, PipelinesController, DockerAdminController, FilesController, TerminalController, TokensController, BackupsController, UpdatesController],
+  providers: [AuditService, SessionStore, RateLimiter, TotpService, AuthService, UsersService, AppsService, DeployService, RegistriesService, DomainsService, DnsService, DatabasesService, MailService, PipelinesService, RunnerService, TerminalService, TokensService, BackupService, UpdatesService, DefinitionRegistry, CertsService, NginxService, RenewalService,
     { provide: APP_GUARD, useClass: OriginGuard }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionsGuard }],
 })
 export class AppModule implements NestModule {

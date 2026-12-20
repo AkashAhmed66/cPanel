@@ -16,3 +16,16 @@ func TestContainerRef(t *testing.T) {
 		}
 	}
 }
+
+func TestGitRef(t *testing.T) {
+	for _, ok := range []string{"main", "v1.2.0", "release/2026-12", "feature_x-1"} {
+		if err := GitRef(ok); err != nil {
+			t.Errorf("%q refused: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"", "-rf", "--upload-pack=x", "a b", "a;b", "a$(x)", "a..b", "main/", "x.lock", "a\nb", "`id`", "../etc", "a|b", "a'b"} {
+		if err := GitRef(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

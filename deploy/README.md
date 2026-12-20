@@ -27,7 +27,7 @@ sudo ./deploy/install.sh --yes --install-docker --admin-email you@example.com --
 sudo ./deploy/install.sh --yes --http-port 8080 --https-port 8443 --dns-port 5353 --mail-port-offset 10000
 ```
 
-`./deploy/install.sh --help` lists every option. Re-running is safe: secrets and settings in `.env` are kept and the stack is rebuilt and restarted (this is also how you update after `git pull`).
+`./deploy/install.sh --help` lists every option. Re-running is safe: secrets and settings in `.env` are kept and the stack is rebuilt and restarted (this is also how you update after `git pull`). The panel can also update itself from Settings → Updates; see `docs/updates.md`.
 
 After installing: sign in, change the password, **keep a copy of `MASTER_KEY` off the server** (see `docs/backups.md`), add the panel's own domain and its certificate, then set `COOKIE_SECURE=true` in `.env` and run `docker compose up -d`.
 

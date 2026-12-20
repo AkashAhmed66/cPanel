@@ -37,6 +37,7 @@ export const NAV: NavGroup[] = [
     { label: 'Users & Permissions', href: '/settings/users', perm: 'users:view' },
     { label: 'Backups', href: '/backups', perm: 'backups:view' },
     { label: 'API Tokens', href: '/settings/tokens' },
+    { label: 'Updates', href: '/settings/updates', perm: 'updates:view' },
     { label: 'Container Registries', href: '/settings/registries', perm: 'settings:manage' } ] },
 ];
 

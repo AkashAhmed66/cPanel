@@ -33,3 +33,7 @@ This page lists what the automated security tests (`apps/api/test/security.spec.
 - API tokens are bearer secrets: anyone holding one has its scopes until it expires or is revoked.
 - Brute-force protection is a per-account/IP counter in Redis for sign-in, and a per-token limit for the API; there is no global web application firewall.
 - Rate limits on the unauthenticated webhook endpoints rely on the provider's secret; the queue per pipeline is capped.
+
+## Updates (`docs/updates.md`)
+
+Updating runs code from the repository's remote as root with Docker access, so it is the most powerful thing the panel can do. It needs `updates:manage` (super administrators only by default; administrators cannot be given it by anyone but a role editor who has it), is **session-only** (refused for API tokens, and `updates:manage` cannot be put in a token), asks for the password again with a typed confirmation, and every request is audited. The agent starts the updater container in one fixed shape (its own image, the Docker socket, the installation folder, a fixed command line) with arguments checked against strict patterns (action from a list, branch/tag names without leading dashes, `..`, spaces or shell characters, an actor id); the script receives them only as positional parameters.
