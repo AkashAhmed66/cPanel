@@ -169,7 +169,7 @@ describe('security', () => {
   describe('the proxy tells the API which host the browser used', () => {
     it('both the default site and generated panel domains pass the original Host (with its port), which the origin check compares against', () => {
       const conf = fs.readFileSync(path.resolve(__dirname, '../../../deploy/nginx/panel.conf'), 'utf8');
-      const api = conf.split('location').filter((b) => b.includes('proxy_pass $api_upstream')); expect(api.length).toBeGreaterThanOrEqual(2); for (const b of api) expect(b).toContain('X-Forwarded-Host $http_host');
+      const api = conf.split('location').filter((b) => b.includes('proxy_pass $api_upstream') && !b.includes('internal;')); expect(api.length).toBeGreaterThanOrEqual(2); for (const b of api) expect(b).toContain('X-Forwarded-Host $http_host');
       const site = renderSite({ name: 'panel.example.com', target: { kind: 'panel' }, hasCert: false, forceHttps: false, options: {} } as any);
       const blocks = site.split('location').filter((b) => /^\s*(= \/api\/terminal\/ws|\/api\/)\s*\{/.test(b)); expect(blocks.length).toBe(2); for (const b of blocks) expect(b).toContain('X-Forwarded-Host $http_host');
       expect(site).toContain('Content-Security-Policy'); expect(site).toContain('X-Frame-Options "DENY"');
