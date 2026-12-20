@@ -18,5 +18,6 @@ export const MAIL_REPO = Symbol('MAIL_REPO');
 export const MAIL_PROVIDER = Symbol('MAIL_PROVIDER');
 export const MAIL_PROBES = Symbol('MAIL_PROBES');
 export const PIPELINE_REPO = Symbol('PIPELINE_REPO');
+export const SHELL_CONNECT = Symbol('SHELL_CONNECT');
 export const URL_GUARD = Symbol('URL_GUARD');
 export const HTTP_POST = Symbol('HTTP_POST');

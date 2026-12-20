@@ -31,6 +31,8 @@ type Container struct {
 	Status  string `json:"status"`
 	Created int64  `json:"created"`
 	Ports   []Port `json:"ports"`
+	// Labels are only the panel's own (panel.*) and the Compose project, enough to tell what a container belongs to. Other labels can carry secrets.
+	Labels map[string]string `json:"labels"`
 }
 type Mount struct {
 	Type, Source, Destination string
@@ -90,7 +92,7 @@ func (e *Engine) List(ctx context.Context) ([]Container, error) {
 		for _, p := range c.Ports {
 			ports = append(ports, Port{Private: int(p.PrivatePort), Public: int(p.PublicPort), Type: p.Type})
 		}
-		out = append(out, Container{ID: c.ID, Name: name, Image: c.Image, State: c.State, Status: c.Status, Created: c.Created, Ports: ports})
+		out = append(out, Container{ID: c.ID, Name: name, Image: c.Image, State: c.State, Status: c.Status, Created: c.Created, Ports: ports, Labels: publicLabels(c.Labels)})
 	}
 	return out, nil
 }
@@ -185,4 +187,14 @@ func (e *Engine) Stats(ctx context.Context, id string) (*Stats, error) {
 func itoa(n int) string {
 	b, _ := json.Marshal(n)
 	return string(b)
+}
+
+func publicLabels(in map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range in {
+		if strings.HasPrefix(k, "panel.") || k == "com.docker.compose.project" {
+			out[k] = v
+		}
+	}
+	return out
 }

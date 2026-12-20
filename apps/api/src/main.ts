@@ -7,6 +7,7 @@ import { AppModule } from './app.module';
 import { ErrorFilter } from './common/error.filter';
 import { parseEnv } from './config/env';
 import { PRISMA } from './infra/tokens';
+import { TerminalService, attachTerminal } from './terminal/terminal.service';
 import { seedRoles } from './infra/prisma.repos';
 
 async function bootstrap() {
@@ -17,6 +18,8 @@ async function bootstrap() {
   app.use(cookieParser());
   app.useGlobalFilters(new ErrorFilter());
   SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, new DocumentBuilder().setTitle('Panel API').setVersion('0.1').build()));
+  // terminal sockets: the ticket and the session cookie are checked before the connection is accepted
+  attachTerminal(app.getHttpServer(), app.get(TerminalService));
   await seedRoles(app.get(PRISMA));
   await app.listen(env.PORT);
 }

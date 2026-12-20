@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Box, Boxes, Database, Globe, GitBranch, HardDrive, History, Image as ImageIcon, KeyRound, LayoutDashboard, Server, LockKeyhole, LogOut, Mail, MailOpen, Moon, Forward, ListOrdered, Network, Rocket, ShieldCheck, Sun, Users, Workflow, type LucideIcon } from 'lucide-react';
+import { Box, Boxes, Database, Globe, GitBranch, HardDrive, History, Image as ImageIcon, KeyRound, LayoutDashboard, Server, LockKeyhole, LogOut, Mail, MailOpen, Moon, Forward, ListOrdered, TerminalSquare, FolderTree, Activity, Network, Rocket, ShieldCheck, Sun, Users, Workflow, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -10,7 +10,7 @@ import { Skeleton } from './ui';
 
 const ICONS: Record<string, LucideIcon> = {
   '/': LayoutDashboard, '/apps': Rocket, '/git': GitBranch, '/deployments': History, '/pipelines': Workflow,
-  '/docker/containers': Boxes, '/docker/images': ImageIcon, '/docker/volumes': HardDrive, '/databases': Database,
+  '/docker/containers': Boxes, '/docker/images': ImageIcon, '/docker/volumes': HardDrive, '/docker/networks': Network, '/terminal': TerminalSquare, '/files': FolderTree, '/processes': Activity, '/databases': Database,
   '/domains': Globe, '/dns': Network, '/ssl': LockKeyhole, '/mail': MailOpen, '/mail/domains': Globe, '/mail/mailboxes': Mail, '/mail/forwarders': Forward, '/mail/queue': ListOrdered,
   '/nginx': Server, '/settings/users': Users, '/settings/registries': KeyRound,
 };

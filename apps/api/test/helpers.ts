@@ -3,12 +3,13 @@ import { Test } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { AppModule } from '../src/app.module';
 import { ErrorFilter } from '../src/common/error.filter';
-import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO, PIPELINE_REPO, URL_GUARD, HTTP_POST, MAIL_REPO, MAIL_PROVIDER, MAIL_PROBES } from '../src/infra/tokens';
+import { ENV, KV, USER_REPO, ROLE_REPO, AUDIT_STORE, AGENT, METRICS_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO, SHELL_CONNECT, PIPELINE_REPO, URL_GUARD, HTTP_POST, MAIL_REPO, MAIL_PROVIDER, MAIL_PROBES } from '../src/infra/tokens';
 import { MemoryDbRepo } from '../src/infra/db.repos';
 import { MemoryMailRepo } from '../src/infra/mail.repos';
 import { MemoryPipelineRepo } from '../src/infra/pipeline.repos';
 import { RunnerService } from '../src/pipelines/runner.service';
 import { PipelinesService } from '../src/pipelines/pipelines.service';
+import { TerminalService, attachTerminal } from '../src/terminal/terminal.service';
 import { MailService } from '../src/mail/mail.service';
 import { FakeMailServer, FakeProbes, fakeFactory } from './fake-mail';
 import { DatabasesService } from '../src/databases/databases.service';
@@ -30,7 +31,8 @@ export class FakeAgent {
   down = false; missing = false; calls: string[] = [];
   private guard() { if (this.down) throw new AgentUnavailableError(); }
   async metrics() { this.guard(); return { cpuPercent: 10, mem: { used: 1, total: 2 }, disk: [], net: { rxBytes: 0, txBytes: 0 }, load: [0, 0, 0], uptimeSec: 5 }; }
-  async containers() { this.guard(); return [{ id: 'abc', name: 'web', image: 'nginx', state: 'running', status: 'Up', created: 1, ports: [] }]; }
+  containerList: any[] = [{ id: 'abc', name: 'web', image: 'nginx', state: 'running', status: 'Up', created: 1, ports: [] }];
+  async containers() { this.guard(); return this.containerList; }
   async container(id: string) {
     this.guard(); if (this.missing) throw new AgentNotFoundError();
     const st = this.state.get(id);
@@ -111,6 +113,40 @@ export class FakeAgent {
   async stackAction(name: string, a: string) { this.guard(); this.stackActions.push(a + ':' + name); }
   async stackLogs(name: string, service: string | undefined, tail: number) { this.guard(); this.stackLogsArgs.push({ name, service, tail }); return this.logText; }
   async removeStack(name: string, volumes = false) { this.guard(); this.removedStacks.push({ name, volumes }); }
+  // ---- Docker inventory, files ----
+  imageList: any[] = [{ id: 'sha256:aaaaaaaaaaaa', tags: ['nginx:1.27'], size: 10, created: 1, usedBy: [], dangling: false, removable: true }];
+  volumeList: any[] = [
+    { name: 'panel-shop_data', driver: 'local', created: '', size: 5, usedBy: ['c1'], kind: 'application', owner: 'shop', access: 'rw', removable: false },
+    { name: 'panel-db-blog', driver: 'local', created: '', size: 9, usedBy: ['db-blog'], kind: 'database', owner: 'blog', access: 'ro', removable: false },
+    { name: 'cpanel_pgdata', driver: 'local', created: '', size: 1, usedBy: [], kind: 'panel', access: '', removable: false },
+    { name: 'foreign_vol', driver: 'local', created: '', size: 1, usedBy: [], kind: 'other', access: '', removable: true },
+  ];
+  networkList: any[] = [{ id: 'abcdef123456', name: 'mynet', driver: 'bridge', scope: 'local', containers: [], protected: false, removable: true }];
+  adminCalls: string[] = []; adminError?: Error; fileCalls: { op: string; args: any[] }[] = []; fileError?: Error; fileBody = 'file body';
+  async images() { this.guard(); return this.imageList; }
+  async volumes() { this.guard(); return this.volumeList; }
+  async networks() { this.guard(); return this.networkList; }
+  async top(id: string) { this.guard(); return { titles: ['PID', 'CMD'], processes: [['1', id]] }; }
+  async removeImage(id: string) { this.guard(); if (this.adminError) throw this.adminError; this.adminCalls.push('image:' + id); }
+  async pruneImages() { this.guard(); this.adminCalls.push('prune'); return { removed: 2, bytes: 2048 }; }
+  async removeUnusedVolume(n: string) { this.guard(); if (this.adminError) throw this.adminError; this.adminCalls.push('volume:' + n); }
+  async removeNetworkById(id: string) { this.guard(); if (this.adminError) throw this.adminError; this.adminCalls.push('network:' + id); }
+  private fc(op: string, ...args: any[]) { this.guard(); this.fileCalls.push({ op, args }); if (this.fileError) throw this.fileError; }
+  async fileList(vol: string, p: string) { this.fc('list', vol, p); return [{ name: 'a.txt', type: 'file', size: 3, mtime: 1, mode: '644' }]; }
+  async fileSearch(vol: string, p: string, q: string) { this.fc('search', vol, p, q); return [{ name: 'x/' + q, type: 'file', size: 1, mtime: 1, mode: '644' }]; }
+  async fileRead(vol: string, p: string) { this.fc('read', vol, p); return { binary: false, truncated: false, content: 'hello world' }; }
+  async fileWrite(vol: string, dir: string, name: string, body: any, size: number, overwrite: boolean) {
+    let bytes = 0; if (body instanceof Uint8Array) bytes = body.length; else for await (const ch of body) bytes += (ch as Buffer).length;
+    this.fc('write', vol, dir, name, size, overwrite, bytes);
+  }
+  async fileMkdir(vol: string, p: string) { this.fc('mkdir', vol, p); }
+  async fileMove(vol: string, a: string, b: string) { this.fc('move', vol, a, b); }
+  async fileCopy(vol: string, a: string, b: string) { this.fc('copy', vol, a, b); }
+  async fileExtract(vol: string, a: string, b: string) { this.fc('extract', vol, a, b); }
+  async fileDelete(vol: string, p: string) { this.fc('delete', vol, p); }
+  async fileDownload(vol: string, p: string) { this.fc('download', vol, p); return new Response(this.fileBody, { headers: { 'content-type': 'application/octet-stream', 'content-disposition': "attachment; filename*=UTF-8''a.txt", 'content-length': String(this.fileBody.length) } }); }
+  shellUrl(id: string) { return { url: 'ws://agent/' + id, token: 'x' }; }
+
   // ---- CI ----
   ciSteps: any[] = []; ciBuilds: any[] = []; ciCanceled: string[] = []; ciRemoved: string[] = []; ciCachesRemoved: string[] = []; ciGate?: Promise<void>;
   /** Decides what a step does. Return lines to print and an exit code; throw to make the agent fail. */
@@ -146,6 +182,7 @@ export async function makeApp() {
   const dbRepo = new MemoryDbRepo();
   const mailRepo = new MemoryMailRepo(); const mailServer = new FakeMailServer(); const mailProbes = new FakeProbes();
   const pipelineRepo = new MemoryPipelineRepo(); const hooks = { guardError: undefined as string | undefined, posts: [] as { url: string; body: any }[], status: 200, guarded: [] as string[] };
+  const shell = { connect: async (_c: string, _cols: number, _rows: number): Promise<any> => { throw new Error('no shell configured'); }, upstreams: [] as any[], requests: [] as any[] };
   const pdns = new FakePdns();
   // what each DNS server answers, keyed "server|name|type"; unset means "no such record"
   const answers = new Map<string, string[] | Error>();
@@ -155,10 +192,11 @@ export async function makeApp() {
   const mod = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ENV).useValue(env).overrideProvider(KV).useValue(kv)
     .overrideProvider(USER_REPO).useValue(users).overrideProvider(ROLE_REPO).useValue(roles)
-    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).overrideProvider(DOMAIN_REPO).useValue(domainRepo).overrideProvider(DB_REPO).useValue(dbRepo).overrideProvider(PIPELINE_REPO).useValue(pipelineRepo).overrideProvider(URL_GUARD).useValue(async (u: string) => { hooks.guarded.push(u); if (hooks.guardError) throw new Error(hooks.guardError); }).overrideProvider(HTTP_POST).useValue(async (url: string, body: any) => { hooks.posts.push({ url, body }); return hooks.status; }).overrideProvider(MAIL_REPO).useValue(mailRepo).overrideProvider(MAIL_PROVIDER).useValue(fakeFactory(mailServer)).overrideProvider(MAIL_PROBES).useValue(mailProbes).overrideProvider(DNS_RESOLVER).useValue(dns).overrideProvider(PDNS).useValue(pdns).overrideProvider(DNS_QUERY).useValue(dnsQuery).overrideProvider(PROXY_PROBE).useValue(probe.fn).compile();
+    .overrideProvider(AUDIT_STORE).useValue(audit).overrideProvider(AGENT).useValue(agent).overrideProvider(METRICS_STORE).useValue(metrics).overrideProvider(APP_REPO).useValue(appRepo).overrideProvider(DOMAIN_REPO).useValue(domainRepo).overrideProvider(DB_REPO).useValue(dbRepo).overrideProvider(SHELL_CONNECT).useValue(async (c: string, cols: number, rows: number) => { shell.requests.push({ c, cols, rows }); return shell.connect(c, cols, rows); }).overrideProvider(PIPELINE_REPO).useValue(pipelineRepo).overrideProvider(URL_GUARD).useValue(async (u: string) => { hooks.guarded.push(u); if (hooks.guardError) throw new Error(hooks.guardError); }).overrideProvider(HTTP_POST).useValue(async (url: string, body: any) => { hooks.posts.push({ url, body }); return hooks.status; }).overrideProvider(MAIL_REPO).useValue(mailRepo).overrideProvider(MAIL_PROVIDER).useValue(fakeFactory(mailServer)).overrideProvider(MAIL_PROBES).useValue(mailProbes).overrideProvider(DNS_RESOLVER).useValue(dns).overrideProvider(PDNS).useValue(pdns).overrideProvider(DNS_QUERY).useValue(dnsQuery).overrideProvider(PROXY_PROBE).useValue(probe.fn).compile();
   const app = mod.createNestApplication<import('@nestjs/platform-express').NestExpressApplication>({ rawBody: true });
   app.setGlobalPrefix('api'); app.useBodyParser('json', { limit: '3mb' }); app.use(cookieParser()); app.useGlobalFilters(new ErrorFilter());
   await app.init();
+  const terminal = app.get(TerminalService); attachTerminal(app.getHttpServer(), terminal);
   const databases = app.get(DatabasesService); databases.opts = { attempts: 3, intervalMs: 1 };
   const runner = app.get(RunnerService); runner.opts = { ...runner.opts, logFlushMs: 1, deployPollMs: 5, deployTimeoutMs: 5000 }; const pipelines = app.get(PipelinesService);
   const mail = app.get(MailService); mail.opts = { attempts: 4, intervalMs: 1 };
@@ -166,5 +204,5 @@ export async function makeApp() {
   const secrets = new SecretService(env.MASTER_KEY);
   const seed = async (email: string, password: string, role: any) =>
     users.create({ email, passwordHash: await hashPassword(password), role, disabled: false, totpEnabled: false, totpSecretEnc: null, recoveryHashes: [] });
-  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy, domainRepo, dns, probe, pdns, answers, dbRepo, databases, mail, mailRepo, mailServer, mailProbes, pipelineRepo, runner, pipelines, hooks };
+  return { app, kv, users, roles, audit, clock, secrets, seed, agent, metrics, appRepo, deploy, domainRepo, dns, probe, pdns, answers, dbRepo, databases, mail, mailRepo, mailServer, mailProbes, pipelineRepo, runner, pipelines, hooks, shell, terminal };
 }

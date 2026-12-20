@@ -422,7 +422,7 @@ steps:
     });
     it('generic: a shared token, a body with ref and sha', async () => {
       const p = await mk(PUSHY); const g = (token: string, body: any) => request(http).post(`/api/hooks/pipelines/${p.id}`).set('x-panel-token', token).send(body);
-      await g('nope', {}).expect(401); await g(p.webhookSecret.slice(0, -1) + '0', {}).expect(401);
+      await g('nope', {}).expect(401); await g(p.webhookSecret.slice(0, -1) + (p.webhookSecret.endsWith('0') ? '1' : '0'), {}).expect(401); // one character off (never the real secret)
       expect((await g(p.webhookSecret, { ref: 'refs/heads/main', sha: 'c'.repeat(40) }).expect(202)).body.triggered).toBe(true);
     });
     it('the scheme is fixed by the pipeline, so a sender cannot downgrade to a weaker one', async () => {

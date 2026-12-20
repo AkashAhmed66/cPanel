@@ -34,6 +34,13 @@ export const isStackName = (s: string) => STACK.test(s);
 
 export interface BuildResult { ok: boolean; image?: string; detected?: string; port?: number; error?: string; exitCode?: number; timedOut?: boolean; canceled?: boolean; truncated?: boolean }
 
+export interface ImageInfo { id: string; tags: string[]; size: number; created: number; usedBy: string[]; dangling: boolean; removable: boolean; reason?: string }
+export interface VolumeInfo { name: string; driver: string; created: string; size: number; usedBy: string[]; kind: 'panel' | 'application' | 'database' | 'mail' | 'ci' | 'other'; owner?: string; access: 'rw' | 'ro' | ''; removable: boolean; reason?: string }
+export interface NetworkInfo { id: string; name: string; driver: string; scope: string; containers: string[]; protected: boolean; removable: boolean; reason?: string }
+export interface TopInfo { titles: string[]; processes: string[][] }
+export interface FileEntry { name: string; type: 'file' | 'dir' | 'link' | 'other'; size: number; mtime: number; mode: string }
+export type FileRead = { binary: true; size: number } | { binary: false; truncated: boolean; content: string };
+
 /** One sandboxed pipeline step. The agent has no field for privileges, mounts or networks: the sandbox is fixed on its side. */
 export interface CIStepSpec {
   run: string; image: string; script: string; env?: Record<string, string>; workdir?: string; memoryMb?: number; cpus?: number; timeoutSec?: number; noNetwork?: boolean;
@@ -44,7 +51,7 @@ export interface GitBuildSpec { url: string; branch?: string; token?: string; ta
 export type LineSink = (line: string) => void;
 const RESULT = '@@RESULT ';
 
-export interface ContainerSummary { id: string; name: string; image: string; state: string; status: string; created: number; ports: { private: number; public?: number; type: string }[] }
+export interface ContainerSummary { id: string; name: string; image: string; state: string; status: string; created: number; ports: { private: number; public?: number; type: string }[]; labels?: Record<string, string> }
 export interface ContainerDetail extends ContainerSummary { restartCount: number; health?: string; mounts: unknown[]; networks: string[] }
 export interface ContainerStats { cpuPercent: number; memUsed: number; memLimit: number }
 export type ContainerAction = 'start' | 'stop' | 'restart';
@@ -136,6 +143,38 @@ export class AgentClient {
   async issueCert(req: { domains: string[]; email: string; directoryUrl: string; account?: AcmeAccount; challenge?: 'http-01' | 'dns-01' }): Promise<IssueResult> { return (await this.raw('/v1/acme/issue', this.jsonInit(req), 5 * 60_000)).json() as Promise<IssueResult>; }
   async revokeCert(req: { fullchain: string; directoryUrl: string; account: AcmeAccount }): Promise<void> { await this.raw('/v1/acme/revoke', this.jsonInit(req), 60_000); }
   async attachNetwork(container: string, network: string, alias: string): Promise<void> { this.ref(container); await this.raw('/v1/networks/attach', this.jsonInit({ container, network, alias }), 30_000); }
+
+  // ---- Docker inventory (images, volumes, networks), processes ----
+  images() { return this.json<ImageInfo[]>('/v1/admin/images'); }
+  async removeImage(id: string): Promise<void> { await this.raw(`/v1/admin/images/${encodeURIComponent(id)}`, { method: 'DELETE' }, 60_000); }
+  async pruneImages(): Promise<{ removed: number; bytes: number }> { return (await this.raw('/v1/admin/images/prune', { method: 'POST' }, 5 * 60_000)).json() as Promise<{ removed: number; bytes: number }>; }
+  volumes() { return this.json<VolumeInfo[]>('/v1/admin/volumes'); }
+  async removeUnusedVolume(name: string): Promise<void> { await this.raw(`/v1/admin/volumes/${encodeURIComponent(name)}`, { method: 'DELETE' }, 60_000); }
+  networks() { return this.json<NetworkInfo[]>('/v1/admin/networks'); }
+  async removeNetworkById(id: string): Promise<void> { await this.raw(`/v1/admin/networks/${encodeURIComponent(id)}`, { method: 'DELETE' }, 60_000); }
+  top(id: string) { return this.json<TopInfo>(`/v1/containers/${this.ref(id)}/top`); }
+
+  // ---- file manager (inside an application's or database's volume) ----
+  private fq(vol: string, sub: string, q: Record<string, string> = {}) { return `/v1/files/${encodeURIComponent(vol)}${sub}?${new URLSearchParams(q)}`; }
+  fileAccess(vol: string) { return this.json<{ access: 'rw' | 'ro' }>(this.fq(vol, '/access')); }
+  fileList(vol: string, path: string) { return this.json<FileEntry[]>(this.fq(vol, '/list', { path })); }
+  fileRead(vol: string, path: string) { return this.json<FileRead>(this.fq(vol, '/read', { path })); }
+  fileSearch(vol: string, path: string, q: string) { return this.json<FileEntry[]>(this.fq(vol, '/search', { path, q })); }
+  /** Writes a file; `body` is a Buffer or a stream (then `size` is required: the agent needs the length first). */
+  async fileWrite(vol: string, dir: string, name: string, body: Uint8Array | NodeJS.ReadableStream, size: number, overwrite: boolean): Promise<void> {
+    const init: RequestInit & { duplex?: string } = { method: 'PUT', headers: { 'content-type': 'application/octet-stream', 'content-length': String(size) }, body: body as any, ...(body instanceof Uint8Array ? {} : { duplex: 'half' }) };
+    await this.raw(this.fq(vol, '/file', { dir, name, overwrite: String(overwrite) }), init, 30 * 60_000);
+  }
+  private async fileOp(vol: string, sub: string, body: unknown): Promise<void> { await this.raw(this.fq(vol, sub), this.jsonInit(body), 5 * 60_000); }
+  fileMkdir(vol: string, path: string) { return this.fileOp(vol, '/mkdir', { path }); }
+  fileMove(vol: string, from: string, to: string) { return this.fileOp(vol, '/move', { from, to }); }
+  fileCopy(vol: string, from: string, to: string) { return this.fileOp(vol, '/copy', { from, to }); }
+  fileExtract(vol: string, path: string, dest: string) { return this.fileOp(vol, '/extract', { path, dest }); }
+  async fileDelete(vol: string, path: string): Promise<void> { await this.raw(this.fq(vol, '', { path }), { method: 'DELETE' }, 5 * 60_000); }
+  /** The raw response, so a large download can be piped to the browser without being held in memory. */
+  fileDownload(vol: string, path: string): Promise<Response> { return this.raw(this.fq(vol, '/download', { path }), {}, 30 * 60_000); }
+  /** Where the terminal socket lives (the API opens it with the agent token). */
+  shellUrl(id: string, cols: number, rows: number) { return { url: `${this.baseUrl.replace(/^http/, 'ws')}/v1/exec/${this.ref(id)}?cols=${Math.trunc(cols)}&rows=${Math.trunc(rows)}`, token: this.token }; }
 
   // ---- CI ----
   /** Runs a step in a fresh sandboxed container; resolves with the exit code once it ends (ok=false means the agent could not run it at all). */

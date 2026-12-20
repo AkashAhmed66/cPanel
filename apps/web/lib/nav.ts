@@ -14,8 +14,9 @@ export const NAV: NavGroup[] = [
     { label: 'CI/CD Pipelines', href: '/pipelines', perm: 'pipelines:view' } ] },
   { title: 'INFRASTRUCTURE', items: [
     { label: 'Containers', href: '/docker/containers', perm: 'docker:view' },
-    { label: 'Images', href: '/docker/images', perm: 'docker:view', soon: true },
-    { label: 'Volumes', href: '/docker/volumes', perm: 'docker:view', soon: true },
+    { label: 'Images', href: '/docker/images', perm: 'docker:view' },
+    { label: 'Volumes', href: '/docker/volumes', perm: 'docker:view' },
+    { label: 'Networks', href: '/docker/networks', perm: 'docker:view' },
     { label: 'Databases', href: '/databases', perm: 'databases:view' } ] },
   { title: 'DOMAINS & NETWORK', items: [
     { label: 'Domains', href: '/domains', perm: 'domains:view' },
@@ -28,6 +29,10 @@ export const NAV: NavGroup[] = [
     { label: 'Mailboxes', href: '/mail/mailboxes', perm: 'mail:view' },
     { label: 'Forwarders', href: '/mail/forwarders', perm: 'mail:view' },
     { label: 'Mail Queue', href: '/mail/queue', perm: 'mail:view' } ] },
+  { title: 'ADMINISTRATION', items: [
+    { label: 'Terminal', href: '/terminal', perm: 'terminal:use' },
+    { label: 'File Manager', href: '/files', perm: 'apps:manage' },
+    { label: 'Processes & Ports', href: '/processes', perm: 'docker:view' } ] },
   { title: 'SETTINGS', items: [
     { label: 'Users & Permissions', href: '/settings/users', perm: 'users:view' },
     { label: 'Container Registries', href: '/settings/registries', perm: 'settings:manage' } ] },

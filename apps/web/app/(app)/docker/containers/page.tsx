@@ -1,5 +1,6 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useState } from 'react';
 import type { ContainerSummary } from '@panel/shared';
 import { useMe } from '@/components/shell';
@@ -10,7 +11,7 @@ import { toast } from '@/lib/store';
 const dot = (s: string) => (s === 'running' ? 'bg-ok' : s === 'exited' ? 'bg-bad' : 'bg-warn');
 
 export default function Containers() {
-  const me = useMe(); const qc = useQueryClient();
+  const me = useMe(); const qc = useQueryClient(); const canTerminal = me.data?.permissions.includes('terminal:use') ?? false;
   const canManage = me.data?.permissions.includes('docker:manage') ?? false;
   const [filter, setFilter] = useState(''); const [confirm, setConfirm] = useState<ContainerSummary | null>(null); const [logsFor, setLogsFor] = useState<ContainerSummary | null>(null);
   const list = useQuery({ queryKey: ['containers'], queryFn: () => api<ContainerSummary[]>('/docker/containers'), refetchInterval: 5000, retry: false });
@@ -36,6 +37,7 @@ export default function Containers() {
               <td className="text-mute">{c.ports.filter((p) => p.public).map((p) => `${p.public}→${p.private}`).join(', ') || '—'}</td>
               <td className="pr-3 text-right"><div className="flex justify-end gap-1">
                 <button className="btn" onClick={() => setLogsFor(c)}>Logs</button>
+                {canTerminal && c.state === 'running' && (!!c.labels?.['panel.app'] || (c.labels?.['panel.managed'] === 'true' && !!c.labels?.['panel.db.engine'])) && <Link className="btn" href={`/terminal?container=${encodeURIComponent(c.name)}`}>Terminal</Link>}
                 {canManage && (c.state === 'running'
                   ? <><button className="btn" disabled={act.isPending} onClick={() => act.mutate({ id: c.name, action: 'restart' })}>Restart</button><button className="btn btn-danger" onClick={() => setConfirm(c)}>Stop</button></>
                   : <button className="btn btn-primary" disabled={act.isPending} onClick={() => act.mutate({ id: c.name, action: 'start' })}>Start</button>)}

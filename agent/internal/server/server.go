@@ -39,19 +39,31 @@ type Docker interface {
 }
 
 type srv struct {
-	d    docker.API
-	dep  docker.Deployer
-	m    Metrics
-	st   stack.Runner
-	edge *edge.Manager
-	db   *dbops.Service
-	ci   docker.CI // nil when the engine does not support it (tests)
+	d      docker.API
+	dep    docker.Deployer
+	m      Metrics
+	st     stack.Runner
+	edge   *edge.Manager
+	db     *dbops.Service
+	ci     docker.CI // nil when the engine does not support it (tests)
+	admin  docker.Admin
+	files  docker.Files
+	execer docker.Execer
 }
 
 func New(cfg Config, d Docker, m Metrics) http.Handler {
 	s := &srv{d: d, dep: d, m: m, st: cfg.Stacks, edge: cfg.Edge, db: cfg.DB}
 	if c, ok := any(d).(docker.CI); ok {
 		s.ci = c
+	}
+	if c, ok := any(d).(docker.Admin); ok {
+		s.admin = c
+	}
+	if c, ok := any(d).(docker.Files); ok {
+		s.files = c
+	}
+	if c, ok := any(d).(docker.Execer); ok {
+		s.execer = c
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
@@ -71,6 +83,7 @@ func New(cfg Config, d Docker, m Metrics) http.Handler {
 	s.edgeRoutes(mux)
 	s.dbRoutes(mux)
 	s.ciRoutes(mux)
+	s.adminRoutes(mux)
 	return auth(cfg.Token, mux)
 }
 

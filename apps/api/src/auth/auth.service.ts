@@ -31,6 +31,24 @@ export class AuthService {
     await this.audit.record({ actorId: user.id, action: 'auth.login.success', meta: { ip } });
     return { sid: await this.sessions.create(user.id), user };
   }
+  /**
+   * Asks a signed-in user to prove who they are again before something sensitive (a terminal). Wrong answers are counted and
+   * locked out like login attempts, and every failure is audited.
+   */
+  async reauthenticate(userId: string, password: string, code: string | undefined, ip: string) {
+    const user = await this.users.findById(userId);
+    if (!user || user.disabled) throw new UnauthorizedException('Invalid credentials');
+    const key = `reauth:${user.email}`;
+    await this.limiter.check(key, ip);
+    const bad = async (reason: string): Promise<never> => { await this.limiter.fail(key, ip); await this.audit.record({ actorId: user.id, action: 'auth.reauth.failed', meta: { reason, ip } }); throw new UnauthorizedException('Invalid credentials'); };
+    if (!(await verifyPassword(user.passwordHash, password))) return bad('bad_password');
+    if (user.totpEnabled) {
+      if (!code || !/^\d{6}$/.test(code.trim())) throw new UnauthorizedException('TOTP_REQUIRED');
+      if (!this.totp.verify(user.totpSecretEnc, code.trim())) return bad('bad_totp');
+    }
+    await this.limiter.reset(key, ip);
+    return user;
+  }
   private async fail(email: string, ip: string, actorId: string | undefined, reason: string): Promise<never> {
     await this.limiter.fail(email, ip);
     await this.audit.record({ actorId, action: 'auth.login.failed', meta: { email, ip, reason } });

@@ -6,6 +6,7 @@ require (
 	github.com/docker/docker v28.5.2+incompatible
 	github.com/docker/go-connections v0.8.2
 	github.com/go-acme/lego/v4 v4.35.2
+	github.com/gorilla/websocket v1.5.3
 	github.com/shirou/gopsutil/v4 v4.26.11
 )
 
