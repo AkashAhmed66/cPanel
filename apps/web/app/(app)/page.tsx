@@ -1,6 +1,8 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useState } from 'react';
+import { useMe } from '@/components/shell';
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ContainerSummary, MetricSample, MetricSnapshot } from '@panel/shared';
 import { ErrorBanner, PageHeader, Skeleton } from '@/components/ui';
@@ -16,6 +18,8 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 const time = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 export default function Dashboard() {
+  const me = useMe(); const canAlerts = me.data?.permissions.includes('alerts:view') ?? false;
+  const alerts = useQuery({ queryKey: ['alerts-summary'], queryFn: () => api<{ firing: number; critical: number; pending: number }>('/alerts/summary'), refetchInterval: 30000, retry: false, enabled: canAlerts });
   const [range, setRange] = useState<(typeof RANGES)[number]>('1h');
   const live = useQuery({ queryKey: ['metrics'], queryFn: () => api<MetricSnapshot>('/server/metrics'), refetchInterval: 5000, retry: false });
   const hist = useQuery({ queryKey: ['metrics-history', range], queryFn: () => api<MetricSample[]>(`/server/metrics/history?range=${range}`), refetchInterval: 15000, retry: false });
@@ -30,6 +34,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5">
+      {alerts.data && alerts.data.firing > 0 && <Link href="/monitoring" className={`mb-4 block rounded-md border px-4 py-2 text-sm ${alerts.data.critical ? 'border-bad/40 bg-bad/10 text-bad' : 'border-warn bg-warn/10 text-warn'}`}>{alerts.data.firing} alert{alerts.data.firing === 1 ? ' is' : 's are'} firing{alerts.data.critical ? ` (${alerts.data.critical} critical)` : ''}. View alerts</Link>}
       <PageHeader title="Overview" actions={<div className="flex gap-1" role="group" aria-label="Time range">{RANGES.map((r) => <button key={r} className={`btn ${r === range ? 'btn-primary' : ''}`} onClick={() => setRange(r)}>{r}</button>)}</div>} />
       {down && <ErrorBanner>The host agent is unreachable, so live server data is unavailable. Check that the panel-agent service is running.</ErrorBanner>}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">

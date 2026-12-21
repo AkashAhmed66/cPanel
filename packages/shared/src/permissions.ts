@@ -7,6 +7,7 @@ export const PERMISSIONS = [
   'backups:view', 'backups:manage', 'backups:restore',
   'updates:view', 'updates:manage',
   'webhooks:view', 'webhooks:manage',
+  'alerts:view', 'alerts:manage',
   'domains:view', 'domains:manage',
   'users:view', 'users:manage', 'roles:manage',
   'audit:view', 'settings:manage', 'terminal:use',

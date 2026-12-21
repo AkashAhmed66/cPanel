@@ -439,3 +439,66 @@ model WebhookDelivery {
   @@index([webhookId, createdAt])
   @@index([status, nextAttemptAt])
 }
+
+model AlertRule {
+  id          String   @id @default(uuid())
+  name        String
+  type        String
+  params      Json     @default("{}")
+  severity    String   @default("warning") // info | warning | critical
+  durationMin Int      @default(0)
+  repeatMin   Int      @default(360)
+  channelIds  String[]
+  enabled     Boolean  @default(true)
+  createdBy   String?
+  createdAt   DateTime @default(now())
+  alerts      Alert[]
+}
+
+model Alert {
+  id            String    @id @default(uuid())
+  ruleId        String
+  rule          AlertRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  subject       String
+  state         String // pending | firing | resolved
+  severity      String
+  summary       String
+  value         Json      @default("{}")
+  startedAt     DateTime  @default(now())
+  firedAt       DateTime?
+  resolvedAt    DateTime?
+  lastSeenAt    DateTime  @default(now())
+  lastNotifiedAt DateTime?
+  notifyCount   Int       @default(0)
+  okStreak      Int       @default(0)
+  silencedUntil DateTime?
+  notifications AlertNotification[]
+  @@index([ruleId, subject, state])
+  @@index([state, startedAt])
+}
+
+model AlertChannel {
+  id        String   @id @default(uuid())
+  name      String
+  kind      String // telegram | discord | email
+  configEnc String
+  enabled   Boolean  @default(true)
+  createdBy String?
+  createdAt DateTime @default(now())
+}
+
+model AlertNotification {
+  id            String    @id @default(uuid())
+  alertId       String
+  alert         Alert     @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  channelId     String
+  kind          String // firing | repeat | resolved
+  status        String // pending | sent | dead
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime?
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  sentAt        DateTime?
+  @@index([status, nextAttemptAt])
+  @@index([alertId])
+}

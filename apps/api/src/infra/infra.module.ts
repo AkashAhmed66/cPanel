@@ -12,6 +12,8 @@ import { PrismaMailRepo } from './mail.repos';
 import { PrismaPipelineRepo } from './pipeline.repos';
 import { PrismaTokenRepo } from './token.repos';
 import { PrismaWebhookRepo } from './webhook.repos';
+import { PrismaAlertRepo } from './alert.repos';
+import { sendMail } from '../alerts/smtp';
 import { PrismaBackupRepo } from './backup.repos';
 import { realStoreFactory } from '../backups/stores';
 import { spawnPanelDump } from '../backups/panel-dump';
@@ -23,7 +25,7 @@ import { DisabledPdns, PdnsClient } from '../dns/pdns.client';
 import { makeDnsQuery } from '../dns/dns.query';
 import { RedisKv } from './kv';
 import { PrismaAuditStore, PrismaRoleRepo, PrismaUserRepo } from './prisma.repos';
-import { AGENT, APP_REPO, AUDIT_STORE, DB_REPO, MAIL_PROBES, MAIL_PROVIDER, MAIL_REPO, PIPELINE_REPO, TOKEN_REPO, BACKUP_REPO, STORE_FACTORY, PANEL_DUMP, SHELL_CONNECT, URL_GUARD, HTTP_POST, WEBHOOK_POST, WEBHOOK_REPO, DNS_QUERY, DNS_RESOLVER, DOMAIN_REPO, PDNS, PROXY_PROBE, ENV, KV, METRICS_STORE, PRISMA, ROLE_REPO, SECRETS, USER_REPO } from './tokens';
+import { AGENT, APP_REPO, AUDIT_STORE, DB_REPO, MAIL_PROBES, MAIL_PROVIDER, MAIL_REPO, PIPELINE_REPO, TOKEN_REPO, BACKUP_REPO, STORE_FACTORY, PANEL_DUMP, SHELL_CONNECT, URL_GUARD, HTTP_POST, WEBHOOK_POST, WEBHOOK_REPO, ALERT_REPO, ALERT_MAILER, DNS_QUERY, DNS_RESOLVER, DOMAIN_REPO, PDNS, PROXY_PROBE, ENV, KV, METRICS_STORE, PRISMA, ROLE_REPO, SECRETS, USER_REPO } from './tokens';
 
 // Production wiring. Tests override these tokens with in-memory fakes (test/helpers.ts).
 @Global()
@@ -48,6 +50,8 @@ import { AGENT, APP_REPO, AUDIT_STORE, DB_REPO, MAIL_PROBES, MAIL_PROVIDER, MAIL
     { provide: URL_GUARD, useValue: guardPublicUrl },
     { provide: HTTP_POST, useValue: postJson },
     { provide: WEBHOOK_POST, useValue: postRaw },
+    { provide: ALERT_MAILER, useValue: (cfg: any, m: any) => sendMail(cfg, m) },
+    { provide: ALERT_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaAlertRepo(db) },
     { provide: WEBHOOK_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaWebhookRepo(db) },
     { provide: MAIL_REPO, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaMailRepo(db) },
     { provide: MAIL_PROVIDER, useValue: (url: string, user: string, secret: string) => new StalwartProvider(url, user, secret) },
@@ -66,6 +70,6 @@ import { AGENT, APP_REPO, AUDIT_STORE, DB_REPO, MAIL_PROBES, MAIL_PROVIDER, MAIL
     },
     { provide: AUDIT_STORE, inject: [PRISMA], useFactory: (db: PrismaClient) => new PrismaAuditStore(db) },
   ],
-  exports: [ENV, PRISMA, KV, SECRETS, AGENT, METRICS_STORE, USER_REPO, ROLE_REPO, AUDIT_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO, MAIL_REPO, MAIL_PROVIDER, MAIL_PROBES, PIPELINE_REPO, TOKEN_REPO, BACKUP_REPO, STORE_FACTORY, PANEL_DUMP, SHELL_CONNECT, URL_GUARD, HTTP_POST, WEBHOOK_POST, WEBHOOK_REPO],
+  exports: [ENV, PRISMA, KV, SECRETS, AGENT, METRICS_STORE, USER_REPO, ROLE_REPO, AUDIT_STORE, APP_REPO, DOMAIN_REPO, DNS_RESOLVER, PROXY_PROBE, PDNS, DNS_QUERY, DB_REPO, MAIL_REPO, MAIL_PROVIDER, MAIL_PROBES, PIPELINE_REPO, TOKEN_REPO, BACKUP_REPO, STORE_FACTORY, PANEL_DUMP, SHELL_CONNECT, URL_GUARD, HTTP_POST, WEBHOOK_POST, WEBHOOK_REPO, ALERT_REPO, ALERT_MAILER],
 })
 export class InfraModule {}

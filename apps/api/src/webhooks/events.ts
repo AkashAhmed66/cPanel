@@ -26,6 +26,8 @@ export const WEBHOOK_EVENTS = [
   { name: 'nginx.apply.failed', group: 'Domains', description: 'The proxy configuration could not be applied' },
   { name: 'mail.provisioned', group: 'Mail', description: 'The mail server is ready' },
   { name: 'mail.provision.failed', group: 'Mail', description: 'Installing the mail server failed' },
+  { name: 'alert.firing', group: 'Alerts', description: 'An alert started firing (see data.severity and data.summary)' },
+  { name: 'alert.resolved', group: 'Alerts', description: 'An alert that was firing has cleared' },
   { name: 'update.finished', group: 'Updates', description: 'A panel update or rollback finished (see data.outcome)' },
 ] as const;
 

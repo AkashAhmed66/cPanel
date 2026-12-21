@@ -29,6 +29,10 @@ export const NAV: NavGroup[] = [
     { label: 'Mailboxes', href: '/mail/mailboxes', perm: 'mail:view' },
     { label: 'Forwarders', href: '/mail/forwarders', perm: 'mail:view' },
     { label: 'Mail Queue', href: '/mail/queue', perm: 'mail:view' } ] },
+  { title: 'MONITORING', items: [
+    { label: 'Alerts', href: '/monitoring', perm: 'alerts:view' },
+    { label: 'Alert rules', href: '/monitoring/rules', perm: 'alerts:view' },
+    { label: 'Channels', href: '/monitoring/channels', perm: 'alerts:manage' } ] },
   { title: 'ADMINISTRATION', items: [
     { label: 'Terminal', href: '/terminal', perm: 'terminal:use' },
     { label: 'File Manager', href: '/files', perm: 'apps:manage' },

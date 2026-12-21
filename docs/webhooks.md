@@ -37,6 +37,8 @@ The address must be public: names that resolve to private, loopback, link-local 
 | `nginx.apply.failed` | The proxy configuration could not be applied |
 | `mail.provisioned` | The mail server is ready |
 | `mail.provision.failed` | Installing the mail server failed |
+| `alert.firing` | An alert started firing (see data.severity and data.summary) |
+| `alert.resolved` | An alert that was firing has cleared |
 | `update.finished` | A panel update or rollback finished (see data.outcome) |
 
 The list contains operational outcomes only. Nothing about sign-ins, passwords, tokens, accounts or roles can be sent. `GET /api/webhooks/events` returns the same list.

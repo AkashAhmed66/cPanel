@@ -134,6 +134,10 @@ Work through [email.md](email.md): outbound port 25 open at your provider, rever
 
 `docker compose down` stops the stack and keeps all data; `docker compose down -v` also **deletes the volumes (all panel data)**. Applications, databases and mail started by the panel are separate containers named `panel-*`, `db-*` and `mail-*`; stop and remove them first (from the panel, or with `docker ps -a`) or they keep running. Remove the folder last.
 
+## When an alert fires
+
+Open **Monitoring → Alerts** (the Overview shows a banner). Each alert says what is wrong and since when; the runbooks above cover the usual causes: *A container that should run is not running* and *unhealthy* → "A service is unhealthy or restarting"; *A website does not answer* → "The panel does not load" and the application's logs; *A disk is filling up* → "Disk is full"; *A certificate is about to expire* → "Certificates are not renewing"; *No recent successful backup* → the Backups page. Silence an alert while you work on it. Setup, rules and channels: [monitoring.md](monitoring.md).
+
 ## Routine care
 
 - Weekly: look at **Backups** (last run green, a restore tested once), **Updates** (new version?), disk (`df -h`).
