@@ -105,6 +105,7 @@ export class DeployService implements OnModuleInit {
     const app = await this.repo.getApp(appId);
     if (app?.currentDeploymentId === t.id && app.status === 'running') throw new BadRequestException('That deployment is already live');
     const { a, dep } = await this.begin(actor, appId, 'rollback', t.imageRef, t.snapshot);
+    if (t.commit) await this.repo.updateDeployment(dep.id, { commit: t.commit, commitSubject: t.commitSubject }); // the code that comes back is that deployment's
     await this.audit.record({ actorId: actor, action: 'app.rollback', target: appId, meta: { to: t.number, deployment: dep.number } });
     if (a.sourceType === 'compose') this.launchStack(dep.id, false);
     else this.launch(dep.id, async (line) => { line(`Rolling back to deployment #${t.number} (${t.imageRef})`); return t.imageRef!; });
@@ -128,6 +129,7 @@ export class DeployService implements OnModuleInit {
       line(`Building from ${a.gitUrl}${a.gitBranch ? ` (${a.gitBranch})` : ''}`);
       r = await this.agent.buildGit({ url: a.gitUrl!, branch: a.gitBranch ?? undefined, token: a.gitTokenEnc ? this.secrets.decrypt(a.gitTokenEnc) : undefined, tag, dockerfile: a.dockerfile ?? undefined, root: a.rootDir ?? undefined, registries }, line);
     } else { line('Building from uploaded archive'); r = await this.agent.buildArchive(archive!, { tag, dockerfile: a.dockerfile ?? undefined, root: a.rootDir ?? undefined, registries }, line); }
+    if (r.commit && /^[0-9a-f]{40,64}$/.test(r.commit)) await this.repo.updateDeployment(dep.id, { commit: r.commit, commitSubject: (r.commitSubject ?? '').slice(0, 200) || null }); // also when the build fails: the history says which commit failed
     if (!r.ok) throw new Error(r.error ?? 'Build failed');
     if (r.detected) line(`Detected: ${r.detected}`);
     // a detected port fills in the app's port only when the user has not chosen one

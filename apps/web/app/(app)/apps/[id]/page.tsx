@@ -38,7 +38,9 @@ function BuildLog({ id, active }: { id: string; active: boolean }) {
 export default function AppDetail() {
   const { id } = useParams<{ id: string }>(); const router = useRouter(); const qc = useQueryClient(); const me = useMe();
   const can = (p: string) => me.data?.permissions.includes(p) ?? false;
-  const [tab, setTab] = useState<Tab>('overview'); const [selected, setSelected] = useState<string | null>(null); const [confirmDelete, setConfirmDelete] = useState(false); const [wipeVolumes, setWipeVolumes] = useState(false);
+  const [tab, setTab] = useState<Tab>('overview'); const [selected, setSelected] = useState<string | null>(null);
+  useEffect(() => { const p = new URLSearchParams(window.location.search); const t = TABS.find(([k]) => k === p.get('tab')); if (t) setTab(t[0]); if (p.get('dep')) setSelected(p.get('dep')); }, []); // links from the deployment history open the log directly
+  const [confirmDelete, setConfirmDelete] = useState(false); const [wipeVolumes, setWipeVolumes] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const app = useQuery({ queryKey: ['app', id], queryFn: () => api<AppView>(`/apps/${id}`), refetchInterval: (q) => (q.state.data && isActive(q.state.data.status) ? 1500 : 5000), retry: false });
   const deps = useQuery({ queryKey: ['deps', id], queryFn: () => api<DeploymentView[]>(`/apps/${id}/deployments`), refetchInterval: app.data && isActive(app.data.status) ? 1500 : 6000 });
@@ -112,7 +114,7 @@ export default function AppDetail() {
             {deps.data.map((d) => (
               <button key={d.id} onClick={() => setSelected(d.id)} className={`block w-full p-3 text-left hover:bg-line/40 ${sel === d.id ? 'bg-line/50' : ''}`}>
                 <div className="flex items-center justify-between"><span className="font-medium">#{d.number}{d.trigger === 'rollback' ? ' · rollback' : ''}</span><Badge status={d.status} /></div>
-                <div className="mt-0.5 truncate text-xs text-mute">{d.imageRef ?? 'pending'} · {when(d.createdAt)}</div>
+                <div className="mt-0.5 truncate text-xs text-mute">{d.commit ? `${d.commit.slice(0, 8)}${d.commitSubject ? ' ' + d.commitSubject : ''}` : d.imageRef ?? 'pending'} · {when(d.createdAt)}</div>
               </button>))}
           </div>
           {selDep && <div className="space-y-3">

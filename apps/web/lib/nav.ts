@@ -8,9 +8,9 @@ export const NAV: NavGroup[] = [
   { title: '', items: [{ label: 'Overview', href: '/' }] },
   { title: 'PROJECTS', items: [
     { label: 'Applications', href: '/apps', perm: 'apps:view' },
-    { label: 'Git Repositories', href: '/git', perm: 'apps:view', soon: true } ] },
+    { label: 'Git Repositories', href: '/git', perm: 'apps:view' } ] },
   { title: 'DEPLOYMENTS', items: [
-    { label: 'Deployment History', href: '/deployments', perm: 'apps:view', soon: true },
+    { label: 'Deployment History', href: '/deployments', perm: 'apps:view' },
     { label: 'CI/CD Pipelines', href: '/pipelines', perm: 'pipelines:view' } ] },
   { title: 'INFRASTRUCTURE', items: [
     { label: 'Containers', href: '/docker/containers', perm: 'docker:view' },

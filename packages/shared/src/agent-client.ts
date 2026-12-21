@@ -32,7 +32,7 @@ export type StackAction = 'start' | 'stop' | 'restart';
 const STACK = /^panel-[a-z0-9][a-z0-9-]{0,40}$/;
 export const isStackName = (s: string) => STACK.test(s);
 
-export interface BuildResult { ok: boolean; image?: string; detected?: string; port?: number; error?: string; exitCode?: number; timedOut?: boolean; canceled?: boolean; truncated?: boolean }
+export interface BuildResult { ok: boolean; image?: string; /** a Git build: the commit that was built */ commit?: string; commitSubject?: string; detected?: string; port?: number; error?: string; exitCode?: number; timedOut?: boolean; canceled?: boolean; truncated?: boolean }
 
 export interface ImageInfo { id: string; tags: string[]; size: number; created: number; usedBy: string[]; dangling: boolean; removable: boolean; reason?: string }
 export interface VolumeInfo { name: string; driver: string; created: string; size: number; usedBy: string[]; kind: 'panel' | 'application' | 'database' | 'mail' | 'ci' | 'other'; owner?: string; access: 'rw' | 'ro' | ''; removable: boolean; reason?: string }

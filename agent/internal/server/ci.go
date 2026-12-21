@@ -100,7 +100,7 @@ func (s *srv) ciBuild(w http.ResponseWriter, r *http.Request) {
 	}
 	// the workspace is already rooted at the chosen directory, so no extra root is applied
 	req.Root = ""
-	s.buildDir(r.Context(), out, tmp, req)
+	s.buildDir(r.Context(), out, tmp, req, nil)
 }
 
 func (s *srv) ciCancel(w http.ResponseWriter, r *http.Request) {

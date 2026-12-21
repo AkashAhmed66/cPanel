@@ -40,16 +40,48 @@ func ValidateGitURL(raw string) error {
 	return nil
 }
 
-// Clone does a shallow single-branch clone of an https repository into dest and removes .git.
+// Commit is what was checked out: the full id and the first line of its message.
+type Commit struct {
+	SHA     string `json:"commit"`
+	Subject string `json:"commitSubject"`
+}
+
+var shaRe = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// HeadCommit reads the commit a checkout is at. The subject is cut to a line of reasonable length and stripped of control characters.
+func HeadCommit(ctx context.Context, dir string) (Commit, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "log", "-1", "--format=%H%x00%s").Output()
+	if err != nil {
+		return Commit{}, err
+	}
+	sha, subject, _ := strings.Cut(strings.TrimRight(string(out), "\r\n"), "\x00")
+	if !shaRe.MatchString(sha) {
+		return Commit{}, errors.New("unexpected git output")
+	}
+	subject = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, subject)
+	if r := []rune(subject); len(r) > 200 {
+		subject = string(r[:200])
+	}
+	return Commit{SHA: sha, Subject: subject}, nil
+}
+
+// Clone does a shallow single-branch clone of an https repository into dest, says which commit it got, and removes .git.
 // The access token is passed through the environment, never argv, so it cannot show up in logs.
-func Clone(ctx context.Context, rawURL, branch, token, dest string, log io.Writer) error {
+func Clone(ctx context.Context, rawURL, branch, token, dest string, log io.Writer) (Commit, error) {
 	if err := ValidateGitURL(rawURL); err != nil {
-		return err
+		return Commit{}, err
 	}
 	args := []string{"-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "clone", "--depth", "1", "--single-branch"}
 	if branch != "" {
 		if !branchRe.MatchString(branch) || strings.Contains(branch, "..") {
-			return errors.New("invalid branch name")
+			return Commit{}, errors.New("invalid branch name")
 		}
 		args = append(args, "--branch", branch)
 	}
@@ -66,9 +98,13 @@ func Clone(ctx context.Context, rawURL, branch, token, dest string, log io.Write
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return errors.New("git clone timed out")
+			return Commit{}, errors.New("git clone timed out")
 		}
-		return fmt.Errorf("git clone failed (check the URL, branch and access token): %w", err)
+		return Commit{}, fmt.Errorf("git clone failed (check the URL, branch and access token): %w", err)
 	}
-	return os.RemoveAll(dest + string(os.PathSeparator) + ".git")
+	c, err := HeadCommit(ctx, dest)
+	if err != nil {
+		c = Commit{} // not knowing the commit must not fail a deployment
+	}
+	return c, os.RemoveAll(dest + string(os.PathSeparator) + ".git")
 }

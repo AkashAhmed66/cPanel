@@ -4,11 +4,11 @@ export interface AppView {
   image: string | null; gitUrl: string | null; gitBranch: string | null; hasGitToken: boolean; dockerfile: string | null; rootDir: string | null;
   port: number | null; hostPort: number | null; memoryMb: number | null; cpus: number | null; restart: string;
   status: AppStatus; currentDeploymentId: string | null; createdAt: string;
-  live: { deploymentId: string; number: number; hostPort: number | null; containerName: string } | null;
+  live: { deploymentId: string; number: number; hostPort: number | null; containerName: string; commit?: string | null; commitSubject?: string | null } | null;
 }
 export interface DeploymentView {
   id: string; appId: string; number: number; status: 'queued' | 'building' | 'starting' | 'live' | 'failed' | 'superseded';
-  trigger: 'manual' | 'rollback'; imageRef: string | null; hostPort: number | null; error: string | null; createdAt: string; finishedAt: string | null; logLength: number; envKeys: string[];
+  trigger: 'manual' | 'rollback' | 'pipeline'; imageRef: string | null; commit?: string | null; commitSubject?: string | null; hostPort: number | null; error: string | null; createdAt: string; finishedAt: string | null; logLength: number; envKeys: string[];
 }
 export interface EnvItem { key: string; secret: boolean; value: string | null }
 

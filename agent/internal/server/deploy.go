@@ -155,7 +155,7 @@ func (s *srv) buildArchive(w http.ResponseWriter, r *http.Request) {
 		result(out, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	s.buildDir(r.Context(), out, tmp, req)
+	s.buildDir(r.Context(), out, tmp, req, nil)
 }
 
 func (s *srv) buildGit(w http.ResponseWriter, r *http.Request) {
@@ -188,14 +188,27 @@ func (s *srv) buildGit(w http.ResponseWriter, r *http.Request) {
 	defer os.RemoveAll(tmp)
 	out := stream(w)
 	fmt.Fprintln(out, "Cloning repository…")
-	if err := build.Clone(r.Context(), raw.URL, raw.Branch, raw.Token, filepath.Join(tmp, "src"), out); err != nil {
+	commit, err := build.Clone(r.Context(), raw.URL, raw.Branch, raw.Token, filepath.Join(tmp, "src"), out)
+	if err != nil {
 		result(out, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	s.buildDir(r.Context(), out, filepath.Join(tmp, "src"), req)
+	if commit.SHA != "" {
+		fmt.Fprintf(out, "Building commit %s %s\n", commit.SHA[:8], commit.Subject)
+	}
+	s.buildDir(r.Context(), out, filepath.Join(tmp, "src"), req, map[string]any{"commit": commit.SHA, "commitSubject": commit.Subject})
 }
 
-func (s *srv) buildDir(ctx context.Context, out io.Writer, dir string, req buildReq) {
+// extra is added to the final result (for a Git build: which commit was built).
+func (s *srv) buildDir(ctx context.Context, out io.Writer, dir string, req buildReq, extra map[string]any) {
+	// a failed build still says which commit it was a build of
+	failed := func(err error) {
+		res := map[string]any{"ok": false, "error": err.Error()}
+		for k, v := range extra {
+			res[k] = v
+		}
+		result(out, res)
+	}
 	if req.Root == "" {
 		// archives often wrap everything in one folder; git checkouts are already rooted
 		if r, err := build.ContextRoot(dir, ""); err == nil {
@@ -204,14 +217,14 @@ func (s *srv) buildDir(ctx context.Context, out io.Writer, dir string, req build
 	} else {
 		r, err := build.ContextRoot(dir, req.Root)
 		if err != nil {
-			result(out, map[string]any{"ok": false, "error": err.Error()})
+			failed(err)
 			return
 		}
 		dir = r
 	}
 	plan, err := build.Detect(dir, req.Dockerfile)
 	if err != nil {
-		result(out, map[string]any{"ok": false, "error": err.Error()})
+		failed(err)
 		return
 	}
 	dockerfile := req.Dockerfile
@@ -220,7 +233,7 @@ func (s *srv) buildDir(ctx context.Context, out io.Writer, dir string, req build
 	} else {
 		fmt.Fprintf(out, "Detected %s project; generating a Dockerfile\n", plan.Kind)
 		if err := os.WriteFile(filepath.Join(dir, dockerfileG), []byte(plan.Dockerfile), 0o644); err != nil {
-			result(out, map[string]any{"ok": false, "error": err.Error()})
+			failed(err)
 			return
 		}
 		dockerfile = dockerfileG
@@ -228,10 +241,14 @@ func (s *srv) buildDir(ctx context.Context, out io.Writer, dir string, req build
 	tarCtx := build.TarDir(dir)
 	defer tarCtx.Close()
 	if err := s.dep.Build(ctx, tarCtx, docker.BuildOpts{Tag: req.Tag, Dockerfile: dockerfile, BuildArgs: req.BuildArgs, Auths: req.Auths}, out); err != nil {
-		result(out, map[string]any{"ok": false, "error": err.Error()})
+		failed(err)
 		return
 	}
-	result(out, map[string]any{"ok": true, "image": req.Tag, "detected": plan.Kind, "port": plan.Port})
+	res := map[string]any{"ok": true, "image": req.Tag, "detected": plan.Kind, "port": plan.Port}
+	for k, v := range extra {
+		res[k] = v
+	}
+	result(out, res)
 }
 
 func (s *srv) run(w http.ResponseWriter, r *http.Request) {

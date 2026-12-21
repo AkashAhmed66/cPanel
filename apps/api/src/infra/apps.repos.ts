@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { MAX_LOG, type AppRecord, type AppRepo, type CurrentDeployment, type DeploymentRecord, type EnvRecord, type Project, type RegistryRecord, type Snapshot } from '../apps/types';
+import { MAX_LOG, type AppRecord, type AppRepo, type CurrentDeployment, type DeploymentQuery, type DeploymentRecord, type DeploymentSummary, type EnvRecord, type Project, type RegistryRecord, type Snapshot } from '../apps/types';
 
 const toApp = (a: any): AppRecord => a;
+const SUMMARY = { id: true, appId: true, number: true, status: true, trigger: true, imageRef: true, commit: true, commitSubject: true, containerId: true, containerName: true, hostPort: true, error: true, actorId: true, createdAt: true, finishedAt: true } as const;
 const toDep = (d: any): DeploymentRecord => ({ ...d, snapshot: d.snapshot as Snapshot });
 
 export class PrismaAppRepo implements AppRepo {
@@ -30,7 +31,12 @@ export class PrismaAppRepo implements AppRepo {
   }
   async getDeployment(id: string) { const d = await this.db.deployment.findUnique({ where: { id } }); return d ? toDep(d) : null; }
   async listDeployments(appId: string) { return (await this.db.deployment.findMany({ where: { appId }, orderBy: { number: 'desc' } })).map(toDep); }
-  async currentDeployments(ids: string[]) { return ids.length ? (await this.db.deployment.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, status: true, hostPort: true, containerName: true } })) as CurrentDeployment[] : []; }
+  async recentDeployments(q: DeploymentQuery) {
+    const where: Prisma.DeploymentWhereInput = { ...(q.appId ? { appId: q.appId } : {}), ...(q.status ? { status: q.status } : {}), ...(q.before ? { OR: [{ createdAt: { lt: q.before.at } }, { createdAt: q.before.at, id: { lt: q.before.id } }] } : {}) };
+    return (await this.db.deployment.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: q.limit, select: SUMMARY })) as unknown as DeploymentSummary[];
+  }
+  async latestDeployments(appIds: string[]) { return appIds.length ? (await this.db.deployment.findMany({ where: { appId: { in: appIds } }, orderBy: [{ appId: 'asc' }, { number: 'desc' }], distinct: ['appId'], select: SUMMARY })) as unknown as DeploymentSummary[] : []; }
+  async currentDeployments(ids: string[]) { return ids.length ? (await this.db.deployment.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, status: true, hostPort: true, containerName: true, commit: true, commitSubject: true } })) as CurrentDeployment[] : []; }
   async updateDeployment(id: string, patch: any) { const { snapshot, ...rest } = patch; return toDep(await this.db.deployment.update({ where: { id }, data: { ...rest, ...(snapshot ? { snapshot: snapshot as unknown as Prisma.InputJsonValue } : {}) } })); }
   listRegistries() { return this.db.registry.findMany({ orderBy: { createdAt: 'asc' } }) as Promise<RegistryRecord[]>; }
   getRegistry(id: string) { return this.db.registry.findUnique({ where: { id } }) as Promise<RegistryRecord | null>; }
@@ -61,12 +67,18 @@ export class MemoryAppRepo implements AppRepo {
   async deleteEnv(appId: string, key: string) { const l = this.env.get(appId) ?? []; const n = l.filter((x) => x.key !== key); this.env.set(appId, n); return n.length !== l.length; }
   async createDeployment(d: any) {
     const number = Math.max(0, ...[...this.deps.values()].filter((x) => x.appId === d.appId).map((x) => x.number)) + 1;
-    const r: DeploymentRecord = { containerId: null, containerName: null, hostPort: null, log: '', error: null, ...d, status: d.status ?? 'queued', id: randomUUID(), number, createdAt: new Date(), finishedAt: null };
+    const r: DeploymentRecord = { commit: null, commitSubject: null, containerId: null, containerName: null, hostPort: null, log: '', error: null, ...d, status: d.status ?? 'queued', id: randomUUID(), number, createdAt: new Date(), finishedAt: null };
     this.deps.set(r.id, r); return r;
   }
   async getDeployment(id: string) { return this.deps.get(id) ?? null; }
   async listDeployments(appId: string) { return [...this.deps.values()].filter((d) => d.appId === appId).sort((a, b) => b.number - a.number); }
-  async currentDeployments(ids: string[]) { return ids.map((id) => this.deps.get(id)).filter((d): d is DeploymentRecord => !!d).map((d) => ({ id: d.id, number: d.number, status: d.status, hostPort: d.hostPort, containerName: d.containerName })); }
+  private summary(d: DeploymentRecord): DeploymentSummary { const { log, snapshot, ...r } = d; return r; }
+  async recentDeployments(q: DeploymentQuery) {
+    return [...this.deps.values()].filter((d) => (!q.appId || d.appId === q.appId) && (!q.status || d.status === q.status) && (!q.before || d.createdAt < q.before.at || (d.createdAt.getTime() === q.before.at.getTime() && d.id < q.before.id)))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1)).slice(0, q.limit).map((d) => this.summary(d));
+  }
+  async latestDeployments(appIds: string[]) { return appIds.flatMap((id) => { const l = [...this.deps.values()].filter((d) => d.appId === id).sort((a, b) => b.number - a.number)[0]; return l ? [this.summary(l)] : []; }); }
+  async currentDeployments(ids: string[]) { return ids.map((id) => this.deps.get(id)).filter((d): d is DeploymentRecord => !!d).map((d) => ({ id: d.id, number: d.number, status: d.status, hostPort: d.hostPort, containerName: d.containerName, commit: d.commit, commitSubject: d.commitSubject })); }
   async updateDeployment(id: string, patch: any) { const r = { ...this.deps.get(id)!, ...patch }; this.deps.set(id, r); return r; }
   async appendLog(id: string, text: string) { const d = this.deps.get(id)!; if (d.log.length < MAX_LOG) d.log += text; }
   regs = new Map<string, RegistryRecord>();

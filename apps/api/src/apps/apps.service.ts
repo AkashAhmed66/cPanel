@@ -3,11 +3,12 @@ import { AgentRejectedError, type AgentClient, type StackValidation, isContainer
 import { z } from 'zod';
 import { AuditService } from '../audit/audit.service';
 import { viaAgent } from '../common/agent-errors';
-import { AGENT, APP_REPO, DB_REPO, SECRETS } from '../infra/tokens';
+import { AGENT, APP_REPO, DB_REPO, SECRETS, USER_REPO } from '../infra/tokens';
+import type { UserRepo } from '../users/types';
 import type { DbRepo } from '../databases/types';
 import { NginxService } from '../domains/nginx.service';
 import type { SecretService } from '../secrets/secret.service';
-import type { AppRecord, AppRepo, CurrentDeployment } from './types';
+import type { AppRecord, AppRepo, CurrentDeployment, DeploymentStatus } from './types';
 
 const IMAGE = /^[a-zA-Z0-9][a-zA-Z0-9_.:/@-]{0,254}$/;
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
@@ -31,16 +32,18 @@ export const updateSchema = createSchema.pick({ compose: true, routeService: tru
   .extend({ port: port.nullable().optional(), hostPort: z.number().int().min(1024).max(65535).nullable().optional(), memoryMb: z.number().int().min(16).max(262144).nullable().optional(), cpus: z.number().min(0.1).max(256).nullable().optional() });
 
 export const stackName = (slug: string) => `panel-${slug}`;
+/** A repository address as it is safe to show: no user name or password in it. */
+export const stripCredentials = (u: string | null) => { if (!u) return null; try { const x = new URL(u); x.username = ''; x.password = ''; return x.toString(); } catch { return u; } };
 export const slugify = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
 
 @Injectable()
 export class AppsService {
-  constructor(@Inject(APP_REPO) readonly repo: AppRepo, @Inject(SECRETS) private secrets: SecretService, @Inject(AGENT) private agent: AgentClient, private audit: AuditService, private nginx: NginxService, @Inject(DB_REPO) private dbRepo: DbRepo) {}
+  constructor(@Inject(APP_REPO) readonly repo: AppRepo, @Inject(SECRETS) private secrets: SecretService, @Inject(AGENT) private agent: AgentClient, private audit: AuditService, private nginx: NginxService, @Inject(DB_REPO) private dbRepo: DbRepo, @Inject(USER_REPO) private users: UserRepo) {}
 
   view(a: AppRecord, deps?: CurrentDeployment[]) {
     const { gitTokenEnc, composeEnc, ...rest } = a;
     const live = deps?.find((d) => d.id === a.currentDeploymentId && d.status === 'live') ?? null;
-    return { ...rest, hasGitToken: !!gitTokenEnc, hasCompose: !!composeEnc, live: live ? { deploymentId: live.id, number: live.number, hostPort: live.hostPort, containerName: live.containerName } : null };
+    return { ...rest, hasGitToken: !!gitTokenEnc, hasCompose: !!composeEnc, live: live ? { deploymentId: live.id, number: live.number, hostPort: live.hostPort, containerName: live.containerName, commit: live.commit, commitSubject: live.commitSubject } : null };
   }
   async get(id: string) { const a = await this.repo.getApp(id); if (!a) throw new NotFoundException('Application not found'); return a; }
 
@@ -53,6 +56,37 @@ export class AppsService {
   }
   /** Two queries however many applications there are: the apps, and the one deployment each of them is running. */
   async list() { const apps = await this.repo.listApps(); const cur = await this.repo.currentDeployments(apps.flatMap((a) => (a.currentDeploymentId ? [a.currentDeploymentId] : []))); return apps.map((a) => this.view(a, cur)); }
+  /** Every deployment of every application, newest first, a page at a time. `next` is the cursor for older ones, or null at the end. */
+  async deploymentFeed(q: { limit: number; appId?: string; status?: DeploymentStatus; before?: string }) {
+    let before: { at: Date; id: string } | undefined;
+    if (q.before) { const [iso, id] = q.before.split('|'); const at = new Date(iso); if (!id || Number.isNaN(at.getTime())) throw new BadRequestException('Invalid cursor'); before = { at, id }; }
+    if (q.appId) await this.get(q.appId);
+    const rows = await this.repo.recentDeployments({ limit: q.limit + 1, appId: q.appId, status: q.status, before });
+    const page = rows.slice(0, q.limit);
+    const apps = new Map((await this.repo.listApps()).map((a) => [a.id, a]));
+    const emails = new Map<string, string | null>();
+    for (const id of new Set(page.flatMap((d) => (d.actorId ? [d.actorId] : [])))) emails.set(id, (await this.users.findById(id))?.email ?? null);
+    const last = page[page.length - 1];
+    return {
+      items: page.map((d) => { const a = apps.get(d.appId); return { id: d.id, appId: d.appId, appName: a?.name ?? 'Deleted application', appSlug: a?.slug ?? null, number: d.number, status: d.status, trigger: d.trigger, imageRef: d.imageRef, commit: d.commit, commitSubject: d.commitSubject, error: d.error,
+        actorEmail: d.actorId ? emails.get(d.actorId) ?? null : null, createdAt: d.createdAt, finishedAt: d.finishedAt, durationMs: d.finishedAt ? d.finishedAt.getTime() - d.createdAt.getTime() : null, isCurrent: !!a && a.currentDeploymentId === d.id }; }),
+      next: rows.length > q.limit && last ? `${last.createdAt.toISOString()}|${last.id}` : null,
+    };
+  }
+
+  /** The applications that deploy from a Git repository, with the commit that is live and the outcome of the latest attempt. Credentials never appear. */
+  async gitRepositories() {
+    const apps = (await this.repo.listApps()).filter((a) => a.sourceType === 'git');
+    const [latest, current] = await Promise.all([this.repo.latestDeployments(apps.map((a) => a.id)), this.repo.currentDeployments(apps.flatMap((a) => (a.currentDeploymentId ? [a.currentDeploymentId] : [])))]);
+    const lastBy = new Map(latest.map((d) => [d.appId, d])); const curBy = new Map(current.map((d) => [d.id, d]));
+    return apps.map((a) => {
+      const l = lastBy.get(a.id); const c = a.currentDeploymentId ? curBy.get(a.currentDeploymentId) : undefined;
+      return { id: a.id, name: a.name, slug: a.slug, url: stripCredentials(a.gitUrl), branch: a.gitBranch, hasToken: !!a.gitTokenEnc, rootDir: a.rootDir, dockerfile: a.dockerfile, status: a.status,
+        live: c && c.status === 'live' ? { number: c.number, commit: c.commit, commitSubject: c.commitSubject } : null,
+        latest: l ? { number: l.number, status: l.status, trigger: l.trigger, commit: l.commit, commitSubject: l.commitSubject, error: l.error, createdAt: l.createdAt, finishedAt: l.finishedAt } : null };
+    }).sort((x, y) => x.name.localeCompare(y.name));
+  }
+
   private current(a: AppRecord) { return a.currentDeploymentId ? this.repo.currentDeployments([a.currentDeploymentId]) : Promise.resolve([]); }
   async detail(id: string) { const a = await this.get(id); return this.view(a, await this.current(a)); }
 

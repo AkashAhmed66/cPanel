@@ -1,7 +1,7 @@
 export type SourceType = 'image' | 'upload' | 'git' | 'compose';
 export type AppStatus = 'created' | 'deploying' | 'running' | 'stopped' | 'failed';
 export type DeploymentStatus = 'queued' | 'building' | 'starting' | 'live' | 'failed' | 'superseded';
-export interface CurrentDeployment { id: string; number: number; status: DeploymentStatus; hostPort: number | null; containerName: string | null }
+export interface CurrentDeployment { id: string; number: number; status: DeploymentStatus; hostPort: number | null; containerName: string | null; commit: string | null; commitSubject: string | null }
 
 export interface Project { id: string; name: string; description: string; createdAt: Date }
 export interface AppRecord {
@@ -23,9 +23,13 @@ export interface Snapshot {
 export interface RegistryRecord { id: string; name: string; server: string; username: string; passwordEnc: string; createdAt: Date }
 export interface DeploymentRecord {
   id: string; appId: string; number: number; status: DeploymentStatus; trigger: 'manual' | 'rollback' | 'pipeline';
-  imageRef: string | null; containerId: string | null; containerName: string | null; hostPort: number | null;
+  imageRef: string | null; commit: string | null; commitSubject: string | null; containerId: string | null; containerName: string | null; hostPort: number | null;
   log: string; error: string | null; snapshot: Snapshot; actorId: string | null; createdAt: Date; finishedAt: Date | null;
 }
+
+/** A deployment without its build log and environment snapshot: what lists show. */
+export type DeploymentSummary = Omit<DeploymentRecord, 'log' | 'snapshot'>;
+export interface DeploymentQuery { limit: number; appId?: string; status?: DeploymentStatus; before?: { at: Date; id: string } }
 
 export const MAX_LOG = 1_000_000;
 
@@ -43,9 +47,13 @@ export interface AppRepo {
   listEnv(appId: string): Promise<EnvRecord[]>;
   setEnv(appId: string, e: EnvRecord): Promise<void>;
   deleteEnv(appId: string, key: string): Promise<boolean>;
-  createDeployment(d: Omit<DeploymentRecord, 'id' | 'number' | 'createdAt' | 'finishedAt' | 'log' | 'error' | 'containerId' | 'containerName' | 'hostPort' | 'status'> & { status?: DeploymentStatus }): Promise<DeploymentRecord>;
+  createDeployment(d: Omit<DeploymentRecord, 'id' | 'number' | 'createdAt' | 'finishedAt' | 'log' | 'error' | 'commit' | 'commitSubject' | 'containerId' | 'containerName' | 'hostPort' | 'status'> & { status?: DeploymentStatus }): Promise<DeploymentRecord>;
   getDeployment(id: string): Promise<DeploymentRecord | null>;
   listDeployments(appId: string): Promise<DeploymentRecord[]>;
+  /** Newest first across all applications (or one), without logs. */
+  recentDeployments(q: DeploymentQuery): Promise<DeploymentSummary[]>;
+  /** The newest deployment of each of these applications, whatever its outcome. */
+  latestDeployments(appIds: string[]): Promise<DeploymentSummary[]>;
   /** The few fields a list needs about each app's current deployment, for all of them in one query, without the build logs and env snapshots. */
   currentDeployments(ids: string[]): Promise<CurrentDeployment[]>;
   updateDeployment(id: string, patch: Partial<Omit<DeploymentRecord, 'id'>>): Promise<DeploymentRecord>;

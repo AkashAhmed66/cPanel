@@ -117,6 +117,8 @@ model Deployment {
   status        String // queued | building | starting | live | failed | superseded
   trigger       String // manual | rollback | pipeline
   imageRef      String?
+  commit        String?
+  commitSubject String?
   containerId   String?
   containerName String?
   hostPort      Int?

@@ -62,6 +62,7 @@ Format: `T### [P] [Area] description` — `[P]` = parallelizable with neighbours
 - T116 Log streaming (build + runtime) via WS, retention
 - T117 PR preview deployments
 - T118 UI: app detail (overview, deployments, logs, env, settings), deploy wizards for all 5 methods
+  - Added later: the sidebar's **Git Repositories** and **Deployment History** pages (they had been greyed-out placeholders since Phase 1): every deployment of every application with filters and paging, and every Git application with the live commit and the latest attempt. Git builds now record the commit that was built (id and subject, also for failed builds, kept on rollbacks); the history links to the build log. Tested with API tests, Go tests for reading the commit, and a live deployment of a public repository on the running stack; the web pages are tested with unit tests and a production build but have not been viewed in a browser against the running stack (its web image could not be rebuilt).
 - T119 Tests: each language fixture (Node, PHP, Python, Java, Go, Rust, Ruby, .NET, Elixir, static) deploys
 **Exit gate:** all five methods deploy; logs; rollback.
 

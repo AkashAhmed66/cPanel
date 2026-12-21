@@ -6,6 +6,7 @@ import { DeployService } from './deploy.service';
 import type { DeploymentRecord } from './types';
 
 const parse = <T>(s: z.ZodType<T, z.ZodTypeDef, unknown>, v: unknown): T => { const r = s.safeParse(v); if (!r.success) throw new BadRequestException(r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')); return r.data; };
+const feedQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50), app: z.string().uuid().optional(), status: z.enum(['queued', 'building', 'starting', 'live', 'failed', 'superseded']).optional(), before: z.string().max(80).optional() }).strict();
 export const MAX_UPLOAD = 256 * 1024 * 1024;
 
 /** The list/detail view never includes env values (they live encrypted in the snapshot). */
@@ -66,6 +67,12 @@ export class AppsController {
   @Post('apps/:id/stop') @HttpCode(200) @RequirePermission('apps:deploy') stop(@Param('id') id: string, @Req() req: any) { return this.apps.lifecycle(req.user.id, id, 'stop'); }
   @Post('apps/:id/restart') @HttpCode(200) @RequirePermission('apps:deploy') restart(@Param('id') id: string, @Req() req: any) { return this.apps.lifecycle(req.user.id, id, 'restart'); }
 
+  /** Every deployment of every application, newest first (the per-application list is under apps/:id/deployments). */
+  @Get('deployments') @RequirePermission('apps:view') feed(@Query() q: Record<string, unknown>) {
+    const r = feedQuery.safeParse(q); if (!r.success) throw new BadRequestException(r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+    return this.apps.deploymentFeed({ limit: r.data.limit, appId: r.data.app, status: r.data.status, before: r.data.before });
+  }
+  @Get('git') @RequirePermission('apps:view') git() { return this.apps.gitRepositories(); }
   @Get('apps/:id/deployments') @RequirePermission('apps:view') async deployments(@Param('id') id: string) { await this.apps.get(id); return (await this.apps.repo.listDeployments(id)).map(depView); }
   @Get('deployments/:id') @RequirePermission('apps:view')
   async deployment(@Param('id') id: string, @Query('offset') offset = '0') {
