@@ -24,7 +24,7 @@ export default function NewDatabase() {
   const groups = groupEngines(engines.data ?? []);
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <PageHeader title="New database" />
       <form onSubmit={submit} className="space-y-6">
         <fieldset>

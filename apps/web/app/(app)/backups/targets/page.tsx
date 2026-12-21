@@ -27,7 +27,7 @@ export default function Targets() {
   const submit = (e: FormEvent) => { e.preventDefault(); setError(''); create.mutate(); };
   const L = ({ label, children }: { label: string; children: React.ReactNode }) => <label className="block text-sm font-medium">{label}<div className="mt-1">{children}</div></label>;
   return (
-    <div className="max-w-4xl space-y-5">
+    <div className="space-y-5">
       <PageHeader title="Backup targets" actions={<Link className="btn" href="/backups">Back to backups</Link>} />
       <p className="max-w-2xl text-sm text-mute">Where backups are stored. A folder on this server is quick but does not survive losing the server: keep at least one copy somewhere else.</p>
       {list.error instanceof ApiError && <ErrorBanner>{list.error.message}</ErrorBanner>}

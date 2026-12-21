@@ -23,7 +23,7 @@ export default function Schedules() {
   const tname = (id: string) => targets.data?.find((t) => t.id === id)?.name ?? '—';
   const submit = (e: FormEvent) => { e.preventDefault(); setError(''); create.mutate(); };
   return (
-    <div className="max-w-4xl space-y-5">
+    <div className="space-y-5">
       <PageHeader title="Backup schedules" actions={<Link className="btn" href="/backups">Back to backups</Link>} />
       {list.error instanceof ApiError && <ErrorBanner>{list.error.message}</ErrorBanner>}
       {list.isLoading ? <Skeleton className="h-20" /> : list.data?.length ? <div className="card divide-y divide-line">{list.data.map((s) => (

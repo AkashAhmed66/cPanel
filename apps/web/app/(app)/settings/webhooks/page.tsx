@@ -42,7 +42,7 @@ export default function Webhooks() {
   const flip = (name: string) => setF((s) => ({ ...s, events: s.events.includes(name) ? s.events.filter((x) => x !== name) : [...s.events, name] }));
 
   return (
-    <div className="max-w-4xl space-y-5">
+    <div className="space-y-5">
       <PageHeader title="Webhooks" />
       <p className="max-w-2xl text-sm text-mute">The panel sends a signed HTTPS request to an address you choose when something you pick happens (a deployment, a backup, a certificate…). Failed deliveries are retried for several hours; an endpoint that keeps failing is turned off. Receivers verify the signature with the secret shown once when you create the webhook (see <span className="font-mono">docs/webhooks.md</span>).</p>
       {secret && <div role="alert" className="rounded-md border border-ok/40 bg-ok/10 p-4 text-sm"><div className="font-medium">Signing secret for “{secret.name}”</div><div className="mt-1 flex items-center gap-2"><code className="break-all rounded bg-bg px-2 py-1 text-xs">{secret.secret}</code><button className="btn px-2" aria-label="Copy secret" onClick={() => { void navigator.clipboard?.writeText(secret.secret); toast.ok('Copied'); }}><Copy size={13} /></button></div><div className="mt-1 text-xs text-mute">Copy it now: it is not shown again. Anyone with it can forge requests that look like they came from the panel.</div><button className="btn mt-2 px-2" onClick={() => setSecret(null)}>I have copied it</button></div>}

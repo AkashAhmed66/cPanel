@@ -78,7 +78,7 @@ function RecordDialog({ zone, initial, onClose, onSaved }: { zone: string; initi
   });
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={initial ? 'Edit record' : 'Add record'}>
-      <form className="card w-full max-w-lg space-y-4 p-5" onSubmit={(e: FormEvent) => { e.preventDefault(); setErr(''); save.mutate(); }}>
+      <form className="card w-full space-y-4 p-5" onSubmit={(e: FormEvent) => { e.preventDefault(); setErr(''); save.mutate(); }}>
         <h2 className="text-base font-semibold">{initial ? 'Edit record' : 'Add record'}</h2>
         <div className="grid gap-3 sm:grid-cols-[7rem_1fr]">
           <label className="text-sm font-medium">Type<select className="input mt-1" disabled={!!initial} value={type} onChange={(e) => setType(e.target.value)}>{[...RECORD_TYPES, ...(initial?.type === 'SOA' ? ['SOA'] : [])].map((t) => <option key={t}>{t}</option>)}</select></label>

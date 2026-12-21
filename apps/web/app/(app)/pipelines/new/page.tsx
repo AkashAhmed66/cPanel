@@ -25,7 +25,7 @@ export default function NewPipeline() {
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
 
   if (created) return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="space-y-4">
       <PageHeader title={`${created.name} is ready`} />
       <div className="card space-y-3 p-5 text-sm">
         <div className="font-medium">Connect your repository</div>
@@ -40,7 +40,7 @@ export default function NewPipeline() {
   );
 
   return (
-    <form onSubmit={submit} className="mx-auto max-w-4xl space-y-5">
+    <form onSubmit={submit} className="space-y-5">
       <PageHeader title="New pipeline" />
       <div className="card space-y-4 p-5">
         <div className="grid gap-4 sm:grid-cols-2">

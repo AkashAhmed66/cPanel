@@ -20,7 +20,7 @@ export default function Tokens() {
   const revoke = useMutation({ mutationFn: (id: string) => api(`/tokens/${id}`, { method: 'DELETE' }), onSuccess: () => { toast.ok('Token revoked'); qc.invalidateQueries({ queryKey: ['tokens'] }); }, onError: fail });
   const submit = (e: FormEvent) => { e.preventDefault(); setError(''); create.mutate(); };
   return (
-    <div className="max-w-4xl space-y-5">
+    <div className="space-y-5">
       <PageHeader title="API tokens" />
       <p className="max-w-2xl text-sm text-mute">For scripts and other programs: <span className="font-mono">Authorization: Bearer pnl_…</span>. A token can do only what you pick below (never more than you can do yourself), expires, is rate limited, and stops working when you lose a permission or your account is disabled. The interactive API documentation is at <a className="text-accent hover:underline" href="/api/docs" target="_blank" rel="noreferrer">/api/docs</a>.</p>
       {secret && <div role="alert" className="rounded-md border border-ok/40 bg-ok/10 p-4 text-sm"><div className="font-medium">Token “{secret.name}”</div><div className="mt-1 flex items-center gap-2"><code className="break-all rounded bg-bg px-2 py-1 text-xs">{secret.token}</code><button className="btn px-2" aria-label="Copy token" onClick={() => { void navigator.clipboard?.writeText(secret.token); toast.ok('Copied'); }}><Copy size={12} /></button></div><p className="mt-2 text-xs text-mute">This is the only time it is shown. Store it somewhere safe.</p><button className="btn mt-2" onClick={() => setSecret(null)}>Done</button></div>}

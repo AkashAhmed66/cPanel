@@ -14,7 +14,7 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
   const { prev, next } = neighbours(slug); const toc = doc.headings.filter((h) => h.level <= 3);
   return (
     <div className="flex gap-8">
-      <article className="min-w-0 max-w-3xl flex-1">
+      <article className="min-w-0 flex-1">
         <div className="text-xs uppercase tracking-wider text-mute">{doc.meta.section}</div>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight">{doc.meta.title}</h1>
         <p className="mt-2 text-mute">{doc.meta.summary}</p>

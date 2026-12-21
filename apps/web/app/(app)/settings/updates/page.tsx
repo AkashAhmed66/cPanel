@@ -33,7 +33,7 @@ export default function Updates() {
   const confirmWord = mode === 'update' ? 'update' : 'rollback';
 
   return (
-    <div className="max-w-4xl space-y-5">
+    <div className="space-y-5">
       <PageHeader title="Updates" actions={canManage && <button className="btn" disabled={running || check.isPending || !s?.supported} onClick={() => check.mutate()}><RefreshCw size={14} /> Check for updates</button>} />
       <p className="max-w-2xl text-sm text-mute">The panel updates itself from its Git repository. Before anything is replaced it builds the new version while the old one keeps running, saves the database, then switches over and waits until everything is healthy. If the new version does not come up, the old one is put back automatically (with the database restored if the update changed it).</p>
 

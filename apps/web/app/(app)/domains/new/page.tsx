@@ -46,7 +46,7 @@ export default function DomainWizard() {
   const submit = (fn: () => void) => (e: FormEvent) => { e.preventDefault(); setError(''); fn(); };
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div>
       <PageHeader title="Add a domain" />
       <ol className="mb-6 flex items-center gap-2 text-xs" aria-label="Progress">
         {STEPS.map((s, i) => <li key={s} className={`flex items-center gap-2 ${i === step ? 'font-medium text-fg' : i < step ? 'text-ok' : 'text-mute'}`}>

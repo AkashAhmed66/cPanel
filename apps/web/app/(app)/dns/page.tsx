@@ -22,7 +22,7 @@ export default function DnsZones() {
   const down = zones.error instanceof ApiError && zones.error.status === 503;
 
   return (
-    <div className="max-w-4xl">
+    <div>
       <PageHeader title="DNS" />
       <p className="mb-5 text-sm text-mute">Host your domains&apos; DNS on this server with PowerDNS. Point your registrar&apos;s nameservers here (see each zone&apos;s Delegation tab), then manage every record from the panel.</p>
       {down && <div className="mb-4"><ErrorBanner>The DNS server is not reachable. {status.data?.error ?? ''}</ErrorBanner></div>}

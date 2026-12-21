@@ -23,7 +23,7 @@ function Terminal() {
   });
   const submit = (e: FormEvent) => { e.preventDefault(); setError(''); open.mutate(); };
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="space-y-4">
       <PageHeader title="Terminal" actions={session && <button className="btn" onClick={() => setSession(null)}><X size={14} /> Close session</button>} />
       {list.error instanceof ApiError && <ErrorBanner>{list.error.message}</ErrorBanner>}
       {session ? <>
@@ -31,7 +31,7 @@ function Terminal() {
         <TerminalView ticket={session.ticket} onEnd={setEnded} />
         {ended && <div className="flex items-center justify-between rounded-md border border-line px-3 py-2 text-sm"><span>{ended}</span><button className="btn" onClick={() => { setSession(null); }}>New session</button></div>}
       </> : (
-        <form onSubmit={submit} className="card max-w-xl space-y-4 p-5">
+        <form onSubmit={submit} className="card space-y-4 p-5">
           <div className="flex items-center gap-2 font-medium"><TerminalSquare size={16} /> Open a shell in a container</div>
           <p className="text-xs text-mute">You can open applications and databases that are running. Sessions are limited in time, end when idle, and are written to the audit log (who, where, how long, not what you type). Confirm your password to continue.</p>
           {list.isLoading ? <Skeleton className="h-10" /> : !list.data?.length ? <EmptyState title="No running application or database containers" />

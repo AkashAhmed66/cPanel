@@ -177,7 +177,7 @@ function SettingsTab({ app, canEdit, onSaved }: { app: AppView; canEdit: boolean
   });
   return (
     <div className="space-y-6">
-    <form className="card max-w-2xl space-y-4 p-5" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+    <form className="card space-y-4 p-5" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
       <p className="text-sm text-mute">Changes apply to the next deployment.</p>
       {app.sourceType === 'image' && <label className="block text-sm font-medium">Image<input className="input mt-1" required value={f.image} onChange={set('image')} disabled={!canEdit} /></label>}
       {app.sourceType === 'git' && <div className="grid gap-4 sm:grid-cols-2">
@@ -205,9 +205,9 @@ function ComposeEditor({ app, canEdit, onSaved }: { app: AppView; canEdit: boole
   const loaded = useQuery({ queryKey: ['compose', app.id], enabled: canEdit, queryFn: async () => { const r = await api<{ compose: string }>(`/apps/${app.id}/compose`); setText(r.compose); return r.compose; }, staleTime: Infinity });
   const save = useMutation({ mutationFn: () => api(`/apps/${app.id}`, { method: 'PATCH', json: { compose: text } }), onSuccess: () => { toast.ok('Compose file saved. Redeploy to apply.'); setError(''); onSaved(); }, onError: (e) => setError(e instanceof Error ? e.message : 'Could not save') });
   const validate = useMutation({ mutationFn: () => api<ComposeCheck>('/apps/validate-compose', { method: 'POST', json: { compose: text } }), onSuccess: (r) => { setCheck(r); setError(''); }, onError: (e) => { setCheck(null); setError(e instanceof Error ? e.message : 'Validation failed'); } });
-  if (!canEdit) return <div className="card max-w-2xl p-5 text-sm text-mute">Only users who can manage applications can view or edit the compose file.</div>;
+  if (!canEdit) return <div className="card p-5 text-sm text-mute">Only users who can manage applications can view or edit the compose file.</div>;
   return (
-    <div className="card max-w-3xl space-y-3 p-5">
+    <div className="card space-y-3 p-5">
       <h2 className="font-medium">Compose file</h2>
       {loaded.isLoading || text === null ? <Skeleton className="h-40" /> : <textarea className="input h-80 font-mono text-xs" spellCheck={false} aria-label="Compose file" value={text} onChange={(e) => { setText(e.target.value); setCheck(null); }} />}
       {error && <div role="alert" className="rounded-md border border-bad/30 bg-bad/10 px-3 py-2 text-sm text-bad">{error}</div>}

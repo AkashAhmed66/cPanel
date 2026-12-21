@@ -18,7 +18,7 @@ export default function SecurityPage() {
   const on = (me.data as any)?.totpEnabled;
 
   return (
-    <div className="max-w-xl space-y-6">
+    <div className="space-y-6">
       <PageHeader title="Security" />
       <section className="card space-y-3 p-4"><h2 className="font-medium">Change password</h2>
         <input className="input" type="password" autoComplete="current-password" placeholder="Current password" aria-label="Current password" value={pw.oldPassword} onChange={(e) => setPw({ ...pw, oldPassword: e.target.value })} />

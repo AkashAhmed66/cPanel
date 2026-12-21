@@ -17,7 +17,7 @@ export default function Deployments() {
   });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
-    <div className="max-w-6xl space-y-4">
+    <div className="space-y-4">
       <PageHeader title="Deployment history" />
       <p className="max-w-2xl text-sm text-mute">Every deployment of every application, newest first: what was deployed, who started it and how it ended. Open one to read its build log.</p>
       <div className="flex flex-wrap gap-2">

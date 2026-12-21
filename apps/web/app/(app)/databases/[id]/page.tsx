@@ -228,7 +228,7 @@ function Settings({ d, onChanged, onDeleted }: { d: DbView; onChanged(): void; o
   const turningOn = ext && !d.externalEnabled; const idle = d.status === 'running' || d.status === 'stopped';
   return (
     <div className="space-y-6">
-      <form className="card max-w-2xl space-y-4 p-5" onSubmit={(e: FormEvent) => { e.preventDefault(); if (turningOn && !ack) return toast.error('Please confirm the outside access warning'); save.mutate(); }}>
+      <form className="card space-y-4 p-5" onSubmit={(e: FormEvent) => { e.preventDefault(); if (turningOn && !ack) return toast.error('Please confirm the outside access warning'); save.mutate(); }}>
         <p className="text-sm text-mute">Changes recreate the container on the same data, so there is a short restart. Your data is not touched.</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block text-sm font-medium">Memory limit, MB<input className="input mt-1" type="number" min={32} value={mem} onChange={(e) => setMem(e.target.value)} /></label>
@@ -238,7 +238,7 @@ function Settings({ d, onChanged, onDeleted }: { d: DbView; onChanged(): void; o
         {turningOn && <label className="flex items-start gap-2 rounded-md border border-warn/40 bg-warn/10 p-3 text-xs"><input type="checkbox" className="mt-0.5" checked={ack} onChange={(e) => setAck(e.target.checked)} /><span>This publishes the database on a public port. Docker can bypass host firewalls such as <code>ufw</code>, so also restrict access at your provider&apos;s firewall.</span></label>}
         <div className="flex justify-end"><button className="btn btn-primary" disabled={save.isPending || !idle}>{save.isPending ? 'Applying…' : 'Apply changes'}</button></div>
       </form>
-      <div className="card max-w-2xl space-y-3 border-bad/30 p-5">
+      <div className="card space-y-3 border-bad/30 p-5">
         <h2 className="font-medium text-bad">Delete this database</h2>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={wipe} onChange={(e) => setWipe(e.target.checked)} /><span>Also delete its data and backups<span className="block text-xs text-mute">Untick to keep the data volume on the server.</span></span></label>
         <button className="btn btn-danger" disabled={d.linkedApps > 0 || !idle && d.status !== 'failed'} title={d.linkedApps ? 'Unlink the applications first' : undefined} onClick={() => setConfirmDel(true)}><Trash2 size={14} /> Delete database</button>

@@ -20,7 +20,7 @@ export default function GitRepositories() {
   const list = useQuery({ queryKey: ['git-repos'], queryFn: () => api<GitRepo[]>('/git'), refetchInterval: 10000 });
   const deploy = useMutation({ mutationFn: (id: string) => api(`/apps/${id}/deploy`, { method: 'POST' }), onSuccess: () => { toast.ok('Deployment started'); qc.invalidateQueries({ queryKey: ['git-repos'] }); }, onError: (e) => toast.error(e instanceof Error ? e.message : 'Request failed') });
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="space-y-4">
       <PageHeader title="Git repositories" actions={canCreate && <Link className="btn btn-primary" href="/apps/new">New application</Link>} />
       <p className="max-w-2xl text-sm text-mute">Applications that are built from a Git repository, with the commit that is running now and how the latest attempt went. To add a repository, create an application with the Git source. “Deploy now” builds the branch’s newest commit.</p>
       {list.isLoading ? <Skeleton className="h-32" /> : list.isError ? <ErrorBanner>{list.error instanceof Error ? list.error.message : 'Could not load repositories'}</ErrorBanner> : list.data?.length ? (

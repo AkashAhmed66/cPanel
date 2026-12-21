@@ -26,7 +26,7 @@ export default function Channels() {
   const remove = useMutation({ mutationFn: (id: string) => api(`/alerts/channels/${id}`, { method: 'DELETE' }), onSuccess: () => { toast.ok('Channel deleted'); refresh(); }, onError: fail });
   const submit = (e: FormEvent) => { e.preventDefault(); setError(''); create.mutate(); };
   return (
-    <div className="max-w-4xl space-y-5">
+    <div className="space-y-5">
       <PageHeader title="Notification channels" actions={<Link className="btn" href="/monitoring/rules">Rules</Link>} />
       <p className="max-w-2xl text-sm text-mute">Where alerts are sent. Choose channels per rule on the Rules page. For anything else (chat tools, ticket systems, scripts) use a signed webhook under Settings → Webhooks and subscribe it to <span className="font-mono">alert.firing</span> and <span className="font-mono">alert.resolved</span>.</p>
       {list.isLoading ? <Skeleton className="h-20" /> : list.isError ? <ErrorBanner>{list.error instanceof Error ? list.error.message : 'Could not load channels'}</ErrorBanner> : list.data?.length ? <div className="card divide-y divide-line">{list.data.map((c) => (

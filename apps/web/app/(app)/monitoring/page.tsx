@@ -34,7 +34,7 @@ export default function Monitoring() {
   const recommended = useMutation({ mutationFn: () => api<{ created: number }>('/alerts/rules/recommended', { method: 'POST' }), onSuccess: (r) => { toast.ok(`${r.created} rule${r.created === 1 ? '' : 's'} added`); qc.invalidateQueries({ queryKey: ['alert-rules'] }); }, onError: fail });
   const d = list.data;
   return (
-    <div className="max-w-4xl space-y-5">
+    <div className="space-y-5">
       <PageHeader title="Alerts" actions={<><Link className="btn" href="/monitoring/rules">Rules</Link>{canManage && <Link className="btn" href="/monitoring/channels">Channels</Link>}</>} />
       {list.isLoading ? <Skeleton className="h-24" /> : list.isError ? <ErrorBanner>{list.error instanceof Error ? list.error.message : 'Could not load alerts'}</ErrorBanner> : <>
         {rules.data && rules.data.length === 0 && <div className="card flex flex-wrap items-center justify-between gap-3 p-4"><div><div className="font-medium">No alert rules yet</div><div className="text-sm text-mute">Nothing is being watched. The recommended set covers CPU, memory, disks, containers, websites, certificates, backups and the host agent. It shows alerts here until you add a channel (Telegram, Discord, email).</div></div>{canManage && <button className="btn btn-primary" disabled={recommended.isPending} onClick={() => recommended.mutate()}>Create recommended rules</button>}</div>}

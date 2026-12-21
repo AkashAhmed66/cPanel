@@ -56,7 +56,7 @@ export default function NewApplication() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <PageHeader title="New application" />
       <form onSubmit={submit} className="space-y-6">
         <fieldset>

@@ -19,7 +19,7 @@ export default function MailOverview() {
   if (!status.data) return <Skeleton className="h-32" />;
   const s = status.data;
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="space-y-6">
       <div><h1 className="text-xl font-semibold tracking-tight">Email</h1><p className="mt-1 text-sm text-mute">Your own mail server (Stalwart) and webmail (Roundcube), managed from here.</p></div>
       {!s.installed ? <Install can={can} onDone={refresh} />
         : s.status === 'installing' ? <Installing />

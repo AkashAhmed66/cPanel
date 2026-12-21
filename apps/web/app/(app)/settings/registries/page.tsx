@@ -22,7 +22,7 @@ export default function Registries() {
   const preset = PRESETS.find((p) => p.server === f.server)?.server ?? '';
 
   return (
-    <div className="max-w-3xl">
+    <div>
       <PageHeader title="Container registries" />
       <p className="mb-5 text-sm text-mute">Sign in to private registries so applications and compose stacks can pull private images. The right credentials are chosen automatically from the image name (for example <code>ghcr.io/org/app</code> uses the ghcr.io entry). Passwords are encrypted and never shown again.</p>
       {list.error instanceof ApiError && <ErrorBanner>{list.error.message}</ErrorBanner>}

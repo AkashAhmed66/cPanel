@@ -29,7 +29,7 @@ export default function Rules() {
   const chans = channels.data ?? [];
 
   return (
-    <div className="max-w-4xl space-y-5">
+    <div className="space-y-5">
       <PageHeader title="Alert rules" actions={<Link className="btn" href="/monitoring">Alerts</Link>} />
       <p className="max-w-2xl text-sm text-mute">A rule watches one thing. When it is true for the whole “for” time, an alert fires and the chosen channels are told; when it stops being true, they are told it resolved. Alerts always show on the Alerts page and are also sent to webhooks that subscribe to <span className="font-mono">alert.firing</span> and <span className="font-mono">alert.resolved</span>.</p>
       {rules.isLoading ? <Skeleton className="h-20" /> : rules.data?.length ? <div className="card divide-y divide-line">{rules.data.map((r) => (

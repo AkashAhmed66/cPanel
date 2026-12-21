@@ -85,7 +85,7 @@ function Settings({ d, onChanged, onDeleted }: { d: PipelineView; onChanged(): v
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
   const submit = (e: FormEvent) => { e.preventDefault(); save.mutate(); };
   return (
-    <div className="max-w-3xl space-y-5">
+    <div className="space-y-5">
       <form onSubmit={submit} className="card space-y-4 p-5">
         <h2 className="font-medium">Repository and deployment</h2>
         <div className="grid gap-4 sm:grid-cols-2">

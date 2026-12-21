@@ -15,7 +15,7 @@ export default function Audit() {
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
   const submit = (e: FormEvent) => { e.preventDefault(); setApplied(filter.trim()); };
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4">
       <PageHeader title="Audit log" />
       <p className="max-w-2xl text-sm text-mute">Who did what, newest first. Passwords, tokens and keys are never recorded. Filter by the start of an action name, for example <span className="font-mono">backup.</span>, <span className="font-mono">update.</span> or <span className="font-mono">auth.</span>.</p>
       <form onSubmit={submit} className="flex gap-2"><input className="input max-w-xs" aria-label="Action starts with" placeholder="action starts with…" value={filter} onChange={(e) => setFilter(e.target.value)} /><button className="btn">Filter</button>{applied && <button type="button" className="btn" onClick={() => { setFilter(''); setApplied(''); }}>Clear</button>}</form>
