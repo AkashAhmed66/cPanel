@@ -1,6 +1,7 @@
 export type SourceType = 'image' | 'upload' | 'git' | 'compose';
 export type AppStatus = 'created' | 'deploying' | 'running' | 'stopped' | 'failed';
 export type DeploymentStatus = 'queued' | 'building' | 'starting' | 'live' | 'failed' | 'superseded';
+export interface CurrentDeployment { id: string; number: number; status: DeploymentStatus; hostPort: number | null; containerName: string | null }
 
 export interface Project { id: string; name: string; description: string; createdAt: Date }
 export interface AppRecord {
@@ -45,6 +46,8 @@ export interface AppRepo {
   createDeployment(d: Omit<DeploymentRecord, 'id' | 'number' | 'createdAt' | 'finishedAt' | 'log' | 'error' | 'containerId' | 'containerName' | 'hostPort' | 'status'> & { status?: DeploymentStatus }): Promise<DeploymentRecord>;
   getDeployment(id: string): Promise<DeploymentRecord | null>;
   listDeployments(appId: string): Promise<DeploymentRecord[]>;
+  /** The few fields a list needs about each app's current deployment, for all of them in one query, without the build logs and env snapshots. */
+  currentDeployments(ids: string[]): Promise<CurrentDeployment[]>;
   updateDeployment(id: string, patch: Partial<Omit<DeploymentRecord, 'id'>>): Promise<DeploymentRecord>;
   appendLog(id: string, text: string): Promise<void>;
   listRegistries(): Promise<RegistryRecord[]>;

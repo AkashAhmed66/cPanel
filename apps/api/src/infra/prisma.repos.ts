@@ -1,6 +1,6 @@
-import type { PrismaClient, User as DbUser } from '@prisma/client';
+import type { Prisma, PrismaClient, User as DbUser } from '@prisma/client';
 import { ROLE_DEFAULTS, ROLES, type Permission, type RoleName } from '@panel/shared';
-import type { AuditRow, AuditStore, NewUser, RoleRepo, UserRecord, UserRepo } from '../users/types';
+import type { AuditQuery, AuditRow, AuditStore, NewUser, RoleRepo, UserRecord, UserRepo } from '../users/types';
 
 const toUser = (u: DbUser): UserRecord => ({ id: u.id, email: u.email, passwordHash: u.passwordHash, role: u.roleName as RoleName, disabled: u.disabled, totpEnabled: u.totpEnabled, totpSecretEnc: u.totpSecretEnc, recoveryHashes: u.recoveryHashes, createdAt: u.createdAt });
 
@@ -24,6 +24,12 @@ export class PrismaRoleRepo implements RoleRepo {
 
 export class PrismaAuditStore implements AuditStore {
   constructor(private db: PrismaClient) {}
+  async list(q: AuditQuery) {
+    const where: Prisma.AuditLogWhereInput = { ...(q.action ? { action: { startsWith: q.action } } : {}), ...(q.actorId ? { actorId: q.actorId } : {}),
+      ...(q.before ? { OR: [{ createdAt: { lt: q.before.at } }, { createdAt: q.before.at, id: { lt: q.before.id } }] } : {}) };
+    const rows = await this.db.auditLog.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: q.limit, include: { actor: { select: { email: true } } } });
+    return rows.map((r) => ({ id: r.id, actorId: r.actorId, action: r.action, target: r.target, meta: r.meta, createdAt: r.createdAt, actorEmail: r.actor?.email ?? null }));
+  }
   async append(row: Omit<AuditRow, 'id' | 'createdAt'>) { await this.db.auditLog.create({ data: { actorId: row.actorId, action: row.action, target: row.target, meta: (row.meta ?? {}) as object } }); }
 }
 

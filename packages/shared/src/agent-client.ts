@@ -107,10 +107,16 @@ export class AgentClient {
   private jsonInit(body: unknown): RequestInit { return { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }; }
   private ref(id: string) { if (!isContainerRef(id)) throw new Error('Invalid container reference'); return encodeURIComponent(id); }
   private async json<T>(path: string): Promise<T> { return (await this.raw(path)).json() as Promise<T>; }
+  private inflight = new Map<string, Promise<unknown>>();
+  /** Requests for the same thing made while one is already on its way share that one answer (never an older one: it is dropped when it arrives). */
+  private shared<T>(path: string): Promise<T> {
+    const open = this.inflight.get(path); if (open) return open as Promise<T>;
+    const p = this.json<T>(path).finally(() => this.inflight.delete(path)); this.inflight.set(path, p); return p;
+  }
 
   health() { return this.json<{ status: string }>('/v1/health'); }
-  metrics() { return this.json<MetricSnapshot>('/v1/metrics'); }
-  containers() { return this.json<ContainerSummary[]>('/v1/containers'); }
+  metrics() { return this.shared<MetricSnapshot>('/v1/metrics'); }
+  containers() { return this.shared<ContainerSummary[]>('/v1/containers'); }
   container(id: string) { return this.json<ContainerDetail>(`/v1/containers/${this.ref(id)}`); }
   stats(id: string) { return this.json<ContainerStats>(`/v1/containers/${this.ref(id)}/stats`); }
   async containerAction(id: string, action: ContainerAction): Promise<void> { await this.raw(`/v1/containers/${this.ref(id)}/${action}`, { method: 'POST' }); }

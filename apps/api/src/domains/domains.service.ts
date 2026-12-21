@@ -33,9 +33,10 @@ export class DomainsService {
 
   private daysLeft(c: CertRecord, now = Date.now()) { return Math.floor((c.notAfter.getTime() - now) / 86_400_000); }
 
-  async view(d: DomainRecord, zones?: string[]) {
-    const app = d.appId ? await this.apps.getApp(d.appId) : null;
-    const cert = d.certificateId ? await this.repo.getCert(d.certificateId) : null;
+  /** `lookup` carries the applications and certificates already loaded for a whole list, so a list costs two queries, not two per domain. */
+  async view(d: DomainRecord, zones?: string[], lookup?: { apps: Map<string, { name: string; port: number | null }>; certs: Map<string, CertRecord> }) {
+    const app = d.appId ? (lookup ? lookup.apps.get(d.appId) ?? null : await this.apps.getApp(d.appId)) : null;
+    const cert = d.certificateId ? (lookup ? lookup.certs.get(d.certificateId) ?? null : await this.repo.getCert(d.certificateId)) : null;
     return {
       id: d.id, name: d.name, status: d.status, appId: d.appId, appName: app?.name ?? null, appPort: app?.port ?? null,
       aliases: d.aliases, isPanel: d.isPanel, isWebmail: d.isWebmail, hostedZone: zones ? this.zoneOf(d.name, zones) : await this.dnsServer.hostedZoneFor(d.name),
@@ -46,7 +47,14 @@ export class DomainsService {
     };
   }
   private zoneOf(name: string, zones: string[]) { return zones.filter((z) => name === z || name.endsWith('.' + z)).sort((a, b) => b.length - a.length)[0] ?? null; }
-  async list() { const zones = await this.dnsServer.zoneNames(); return Promise.all((await this.repo.listDomains()).map((d) => this.view(d, zones))); }
+  async list() {
+    const [zones, domains] = await Promise.all([this.dnsServer.zoneNames(), this.repo.listDomains()]);
+    const [apps, certs] = await Promise.all([
+      domains.some((d) => d.appId) ? this.apps.listApps() : [], domains.some((d) => d.certificateId) ? this.repo.listCerts() : [],
+    ]);
+    const lookup = { apps: new Map(apps.map((x) => [x.id, x])), certs: new Map(certs.map((c) => [c.id, c])) };
+    return Promise.all(domains.map((d) => this.view(d, zones, lookup)));
+  }
   async get(id: string) { const d = await this.repo.getDomain(id); if (!d) throw new NotFoundException('Domain not found'); return d; }
   async detail(id: string) { return this.view(await this.get(id)); }
 

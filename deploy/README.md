@@ -39,4 +39,6 @@ Mail (Stalwart) and webmail are installed later from the panel, not by this scri
 
 **Not tested:** the real `apt` Docker install, `ufw`, `systemd-resolved` and a first image build on a clean VM; the mocks cannot show those work. Run `--check` and then a real install on a throwaway VM before relying on it, and report what differs.
 
+Requirements, the ports and what each exposes, firewall advice, secret rotation and runbooks (locked out, disk full, failed update, moving servers) are in `docs/operations.md`.
+
 For local development just run `docker compose up --build` in the repo root (see `credentials.md`).

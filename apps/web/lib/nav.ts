@@ -38,6 +38,7 @@ export const NAV: NavGroup[] = [
     { label: 'Backups', href: '/backups', perm: 'backups:view' },
     { label: 'API Tokens', href: '/settings/tokens' },
     { label: 'Updates', href: '/settings/updates', perm: 'updates:view' },
+    { label: 'Audit log', href: '/settings/audit', perm: 'audit:view' },
     { label: 'Container Registries', href: '/settings/registries', perm: 'settings:manage' } ] },
 ];
 

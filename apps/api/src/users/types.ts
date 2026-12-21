@@ -20,5 +20,6 @@ export interface RoleRepo {
   setPermissions(name: RoleName, permissions: Permission[]): Promise<void>;
 }
 export interface AuditRow { id: string; actorId: string | null; action: string; target: string | null; meta: unknown; createdAt: Date }
-export interface AuditStore { append(row: Omit<AuditRow, 'id' | 'createdAt'>): Promise<void>; }
+export interface AuditQuery { limit: number; /** only actions starting with this */ action?: string; actorId?: string; /** return rows older than this cursor ("<iso time>|<id>") */ before?: { at: Date; id: string } }
+export interface AuditStore { append(row: Omit<AuditRow, 'id' | 'createdAt'>): Promise<void>; list(q: AuditQuery): Promise<(AuditRow & { actorEmail: string | null })[]>; }
 export const publicUser = (u: UserRecord) => ({ id: u.id, email: u.email, role: u.role, disabled: u.disabled, totpEnabled: u.totpEnabled, createdAt: u.createdAt });

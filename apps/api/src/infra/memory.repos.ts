@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ROLE_DEFAULTS, ROLES, type Permission, type RoleName } from '@panel/shared';
-import type { AuditRow, AuditStore, NewUser, RoleRepo, UserRecord, UserRepo } from '../users/types';
+import type { AuditQuery, AuditRow, AuditStore, NewUser, RoleRepo, UserRecord, UserRepo } from '../users/types';
 
 export class MemoryUserRepo implements UserRepo {
   private rows = new Map<string, UserRecord>();
@@ -21,4 +21,10 @@ export class MemoryRoleRepo implements RoleRepo {
 export class MemoryAuditStore implements AuditStore {
   rows: AuditRow[] = [];
   async append(row: Omit<AuditRow, 'id' | 'createdAt'>) { this.rows.push({ ...row, id: randomUUID(), createdAt: new Date() }); }
+  emailOf = (id: string) => (this.emails.get(id) ?? null); emails = new Map<string, string>();
+  async list(q: AuditQuery) {
+    return this.rows.filter((r) => (!q.action || r.action.startsWith(q.action)) && (!q.actorId || r.actorId === q.actorId)
+      && (!q.before || r.createdAt < q.before.at || (r.createdAt.getTime() === q.before.at.getTime() && r.id < q.before.id)))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1)).slice(0, q.limit).map((r) => ({ ...r, actorEmail: r.actorId ? this.emailOf(r.actorId) : null }));
+  }
 }

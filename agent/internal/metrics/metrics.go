@@ -3,6 +3,7 @@ package metrics
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/shirou/gopsutil/v4/cpu"
@@ -35,14 +36,50 @@ type Snapshot struct {
 	UptimeSec  uint64    `json:"uptimeSec"`
 }
 
-type Collector struct{}
+// maxAge is how long a snapshot is reused. Sampling the CPU used to block for 250 ms on every request, so a dashboard with a few tabs
+// open (or a burst of requests) cost a quarter of a second each and piled up; now concurrent and repeated requests share one reading.
+const maxAge = time.Second
+
+type Collector struct {
+	mu     sync.Mutex
+	last   *Snapshot
+	at     time.Time
+	primed bool
+}
 
 func NewCollector() *Collector { return &Collector{} }
 
+func (s *Snapshot) clone() *Snapshot {
+	c := *s
+	c.Disk = append([]Disk{}, s.Disk...)
+	c.Load = append([]float64{}, s.Load...)
+	return &c
+}
+
 func (c *Collector) Collect(ctx context.Context) (*Snapshot, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.last != nil && time.Since(c.at) < maxAge {
+		return c.last.clone(), nil
+	}
+	s, err := c.collect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c.last, c.at = s, time.Now()
+	return s.clone(), nil
+}
+
+func (c *Collector) collect(ctx context.Context) (*Snapshot, error) {
 	s := &Snapshot{Load: []float64{0, 0, 0}, Disk: []Disk{}}
-	if p, err := cpu.PercentWithContext(ctx, 250*time.Millisecond, false); err == nil && len(p) > 0 {
+	// the first reading needs a short sample; later ones are the average since the previous reading, with no waiting
+	interval := time.Duration(0)
+	if !c.primed {
+		interval = 250 * time.Millisecond
+	}
+	if p, err := cpu.PercentWithContext(ctx, interval, false); err == nil && len(p) > 0 {
 		s.CPUPercent = clamp(p[0])
+		c.primed = true
 	}
 	vm, err := mem.VirtualMemoryWithContext(ctx)
 	if err != nil {

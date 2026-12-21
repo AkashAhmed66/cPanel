@@ -6,6 +6,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { enrichOpenApi } from '../src/common/openapi';
 import { listRoutes, type RouteInfo } from '../src/common/routes';
 import request from 'supertest';
+import { REDACTED } from '../src/common/redact';
 import { PANEL_CSP, renderSite } from '../src/domains/nginx.template';
 import { guardPublicUrl, postJson } from '../src/pipelines/notify';
 import { makeApp } from './helpers';
@@ -140,7 +141,7 @@ describe('security', () => {
         const res = await call('get', g, root); if (res.status === 404) continue; seen.push(g);
         const text = JSON.stringify(res.body ?? res.text);
         expect([g, text.includes(SECRET)]).toEqual([g, false]); expect([g, text.includes(k)]).toEqual([g, false]); expect([g, /\$argon2|-----BEGIN [A-Z ]*PRIVATE KEY/.test(text)]).toEqual([g, false]);
-        const walk = (v: any, p: string) => { if (v && typeof v === 'object') for (const [kk, vv] of Object.entries(v)) { if (forbiddenKey.test(kk)) throw new Error(`${g}: response has a field named ${p}${kk}`); walk(vv, `${p}${kk}.`); } };
+        const walk = (v: any, p: string) => { if (v && typeof v === 'object') for (const [kk, vv] of Object.entries(v)) { if (forbiddenKey.test(kk) && vv !== REDACTED) throw new Error(`${g}: response has a field named ${p}${kk}`); walk(vv, `${p}${kk}.`); } };
         walk(res.body, '');
       }
       expect(seen.length).toBeGreaterThan(14);

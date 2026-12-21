@@ -9,6 +9,7 @@
     "start": "node dist/main.js",
     "bootstrap-admin": "tsx src/bootstrap-admin.ts",
     "restore-panel": "tsx src/cli/restore-panel.ts",
+    "reset-password": "tsx src/cli/reset-password.ts",
     "prisma:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy"
   },

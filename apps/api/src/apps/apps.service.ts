@@ -7,7 +7,7 @@ import { AGENT, APP_REPO, DB_REPO, SECRETS } from '../infra/tokens';
 import type { DbRepo } from '../databases/types';
 import { NginxService } from '../domains/nginx.service';
 import type { SecretService } from '../secrets/secret.service';
-import type { AppRecord, AppRepo, DeploymentRecord } from './types';
+import type { AppRecord, AppRepo, CurrentDeployment } from './types';
 
 const IMAGE = /^[a-zA-Z0-9][a-zA-Z0-9_.:/@-]{0,254}$/;
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
@@ -37,7 +37,7 @@ export const slugify = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-'
 export class AppsService {
   constructor(@Inject(APP_REPO) readonly repo: AppRepo, @Inject(SECRETS) private secrets: SecretService, @Inject(AGENT) private agent: AgentClient, private audit: AuditService, private nginx: NginxService, @Inject(DB_REPO) private dbRepo: DbRepo) {}
 
-  view(a: AppRecord, deps?: DeploymentRecord[]) {
+  view(a: AppRecord, deps?: CurrentDeployment[]) {
     const { gitTokenEnc, composeEnc, ...rest } = a;
     const live = deps?.find((d) => d.id === a.currentDeploymentId && d.status === 'live') ?? null;
     return { ...rest, hasGitToken: !!gitTokenEnc, hasCompose: !!composeEnc, live: live ? { deploymentId: live.id, number: live.number, hostPort: live.hostPort, containerName: live.containerName } : null };
@@ -51,8 +51,10 @@ export class AppsService {
     await this.audit.record({ actorId: actor, action: 'project.created', target: p.id, meta: { name } });
     return p;
   }
-  async list() { return Promise.all((await this.repo.listApps()).map(async (a) => this.view(a, a.currentDeploymentId ? await this.repo.listDeployments(a.id) : []))); }
-  async detail(id: string) { const a = await this.get(id); return this.view(a, await this.repo.listDeployments(id)); }
+  /** Two queries however many applications there are: the apps, and the one deployment each of them is running. */
+  async list() { const apps = await this.repo.listApps(); const cur = await this.repo.currentDeployments(apps.flatMap((a) => (a.currentDeploymentId ? [a.currentDeploymentId] : []))); return apps.map((a) => this.view(a, cur)); }
+  private current(a: AppRecord) { return a.currentDeploymentId ? this.repo.currentDeployments([a.currentDeploymentId]) : Promise.resolve([]); }
+  async detail(id: string) { const a = await this.get(id); return this.view(a, await this.current(a)); }
 
   private async assertHostPortFree(hostPort: number | null | undefined, exceptId?: string) {
     if (!hostPort) return;
@@ -89,7 +91,11 @@ export class AppsService {
     if (b.sourceType === 'compose') await this.validateCompose(slug, b.compose!, b.env ?? {});
     let project = b.projectId ? await this.repo.getProject(b.projectId) : await this.repo.findProjectByName(b.projectName ?? 'Default');
     if (!project && b.projectId) throw new NotFoundException('Project not found');
-    project ??= await this.repo.createProject(b.projectName ?? 'Default', '');
+    if (!project) {
+      // two requests can both find no such project and both create it; the loser of that race uses the winner's
+      const name = b.projectName ?? 'Default';
+      try { project = await this.repo.createProject(name, ''); } catch (e) { project = await this.repo.findProjectByName(name); if (!project) throw e; }
+    }
     const a = await this.repo.createApp({
       projectId: project.id, name: b.name, slug, sourceType: b.sourceType,
       image: b.sourceType === 'image' ? b.image ?? null : null,
@@ -119,7 +125,7 @@ export class AppsService {
     // domains proxy to the app's port / exposed service, so keep nginx in step with these settings
     if ('port' in rest || 'routeService' in rest) await this.nginx.applyIfRouted(actor, id, `settings changed for ${a.name}`);
     await this.audit.record({ actorId: actor, action: 'app.updated', target: id, meta: { ...rest, gitToken, composeChanged: compose !== undefined } });
-    return this.view(u, await this.repo.listDeployments(id));
+    return this.view(u, await this.current(u));
   }
 
   async remove(actor: string, id: string, volumes = false) {
@@ -165,7 +171,7 @@ export class AppsService {
     else await viaAgent(() => this.agent.containerAction(name, action));
     const u = await this.repo.updateApp(id, { status: action === 'stop' ? 'stopped' : 'running' });
     await this.audit.record({ actorId: actor, action: `app.${action}`, target: id });
-    return this.view(u, await this.repo.listDeployments(id));
+    return this.view(u, await this.current(u));
   }
   async logs(id: string, tail: number, service?: string) {
     const a = await this.get(id);
