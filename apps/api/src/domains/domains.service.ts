@@ -60,7 +60,7 @@ export class DomainsService {
 
   async create(actor: string, rawName: string) {
     const name = rawName.trim().toLowerCase().replace(/\.$/, '');
-    if (name.includes('*')) throw new BadRequestException('Wildcard domains need DNS-based validation, which is not available yet');
+    if (name.includes('*')) throw new BadRequestException('A domain name cannot contain *. Add the plain name (for example example.com); a wildcard certificate for *.example.com is requested from its HTTPS settings');
     if (!DOMAIN_RE.test(name)) throw new BadRequestException('Enter a valid domain name such as app.example.com');
     if (await this.repo.findDomainByName(name)) throw new ConflictException('That domain is already added');
     // *.localhost resolves to this machine in browsers, so there is nothing to prove; useful for trying the panel locally

@@ -19,7 +19,7 @@ export interface Upstream extends EventEmitter {
 }
 export type ShellConnect = (container: string, cols: number, rows: number) => Promise<Upstream>;
 
-export interface TerminalOptions { idleMs: number; maxMs: number; maxPerUser: number; ticketTtlSec: number }
+export interface TerminalOptions { idleMs: number; maxMs: number; maxPerUser: number; ticketTtlSec: number; /** how often an open shell checks that its owner may still have it */ watchMs: number }
 
 /** Real connector: the agent's exec socket, opened with the agent token (which never reaches the browser). */
 export function agentConnector(agent: AgentClient): ShellConnect {
@@ -37,7 +37,7 @@ const CLOSE = { normal: 1000, idle: 4408, max: 4409, denied: 4403, unavailable: 
 @Injectable()
 export class TerminalService {
   private log = new Logger('Terminal');
-  opts: TerminalOptions = { idleMs: 15 * 60_000, maxMs: 2 * 3600_000, maxPerUser: 5, ticketTtlSec: 30 };
+  opts: TerminalOptions = { idleMs: 15 * 60_000, maxMs: 2 * 3600_000, maxPerUser: 5, ticketTtlSec: 30, watchMs: 10_000 };
   private live = new Map<string, Set<() => void>>(); // userId -> closers
   private wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
 
@@ -85,11 +85,11 @@ export class TerminalService {
       const who = await this.sessions.resolve(decodeURIComponent(sid ?? ''));
       if (!who || who !== t.userId || !(await this.hasPermission(t.userId))) return refuse(403, 'Forbidden');
       if ((this.live.get(t.userId)?.size ?? 0) >= this.opts.maxPerUser) return refuse(429, 'Too Many Requests');
-      this.wss.handleUpgrade(req, socket, head, (ws) => void this.session(ws, t.userId, t.container, cols, rows));
+      this.wss.handleUpgrade(req, socket, head, (ws) => void this.session(ws, t.userId, t.container, cols, rows, decodeURIComponent(sid ?? '')));
     })().catch(() => refuse(500, 'Error'));
   }
 
-  private async session(browser: WebSocket, userId: string, container: string, cols: number, rows: number) {
+  private async session(browser: WebSocket, userId: string, container: string, cols: number, rows: number, sid: string) {
     let up: Upstream;
     try { up = await this.connect(container, cols, rows); }
     catch (e) {
@@ -99,8 +99,9 @@ export class TerminalService {
     }
     const started = Date.now(); let bytesIn = 0, bytesOut = 0, ended = false;
     await this.audit.record({ actorId: userId, action: 'terminal.session.started', target: container });
+    let watch: NodeJS.Timeout | undefined;
     const finish = (reason: string, code: number) => {
-      if (ended) return; ended = true; clearTimeout(idle); clearTimeout(max); this.live.get(userId)?.delete(closer);
+      if (ended) return; ended = true; clearTimeout(idle); clearTimeout(max); if (watch) clearInterval(watch); this.live.get(userId)?.delete(closer);
       try { up.close(); } catch { /* already closed */ }
       try { browser.close(code, reason.slice(0, 100)); } catch { /* already closed */ }
       void this.audit.record({ actorId: userId, action: 'terminal.session.ended', target: container, meta: { seconds: Math.max(0, Math.round((Date.now() - started) / 1000)), bytesIn, bytesOut, reason } }).catch(() => undefined);
@@ -110,6 +111,9 @@ export class TerminalService {
     this.live.get(userId)!.add(closer);
     let idle = setTimeout(() => finish('idle timeout', CLOSE.idle), this.opts.idleMs);
     const max = setTimeout(() => finish('time limit reached', CLOSE.max), this.opts.maxMs);
+    // A shell can stay open for hours. Signing out, a password change, disabling the account or taking `terminal:use` away must end it too, not only stop new ones.
+    watch = setInterval(() => { void (async () => { if ((await this.sessions.peek(sid)) !== userId || !(await this.hasPermission(userId))) finish('your access to the terminal ended', CLOSE.denied); })().catch(() => undefined); }, this.opts.watchMs);
+    watch.unref?.();
     const touch = () => { clearTimeout(idle); idle = setTimeout(() => finish('idle timeout', CLOSE.idle), this.opts.idleMs); };
 
     browser.on('message', (data, isBinary) => {

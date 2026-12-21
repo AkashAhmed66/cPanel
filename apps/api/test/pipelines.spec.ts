@@ -310,6 +310,12 @@ steps:
       const deps = (await call('get', `apps/${a.id}`).expect(200)).body; expect(deps.status).toBe('running');
       expect(d.deploymentId).toBeTruthy(); expect(await log(r.id, 3)).toMatch(/Deployment #1/);
     });
+    it('the deployment it makes says which commit was built', async () => {
+      const a = await app(); const p = await mk(`steps:\n  - { id: img, uses: build-image }\n  - { id: ship, uses: deploy }`, { appId: a.id });
+      t.agent.ciHandler = (s) => (s.script.includes('panel-commit') ? { lines: ['panel-commit ' + 'c'.repeat(40), 'panel-subject Ship the checkout'] } : {});
+      const r = await start(p.id); const d = await detail(r.id); await t.deploy.whenIdle();
+      const dep = (await call('get', `deployments/${d.deploymentId}`, dev).expect(200)).body; expect(dep).toMatchObject({ trigger: 'pipeline', commit: 'c'.repeat(40), commitSubject: 'Ship the checkout' });
+    });
     it('a failed deployment fails the run and leaves the previous version running', async () => {
       const a = await app(); const p = await mk(`steps:\n  - { id: img, uses: build-image }\n  - { id: ship, uses: deploy }`, { appId: a.id });
       await start(p.id); await t.deploy.whenIdle(); const before = (await call('get', `apps/${a.id}`).expect(200)).body.currentDeploymentId;

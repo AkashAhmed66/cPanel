@@ -180,6 +180,23 @@ describe('docker inventory, files and terminal', () => {
       const b: any = await connect((await ticket().expect(200)).body.ticket, cookieOf(root)); expect((await b.closed).code).toBe(4409);
       await until(() => t.audit.rows.filter((x) => x.action === 'terminal.session.ended').length === 2); expect(t.audit.rows.filter((x) => x.action === 'terminal.session.ended').map((x) => (x.meta as any).reason)).toEqual(['idle timeout', 'time limit reached']);
     });
+    it('an open shell ends when its owner signs out, is disabled, or loses the permission', async () => {
+      await listen(); t.terminal.opts.watchMs = 40;
+      const openShell = async (cookie: string, body?: any) => { const up = upstream(); const c: any = await connect((await ticket(cookie, body).expect(200)).body.ticket, cookieOf(cookie)); return { up, c }; };
+      // signing out (the session is revoked)
+      let { up, c } = await openShell(root); await call('post', 'auth/logout', root).expect(201); let r = await c.closed; expect(r.code).toBe(4403); expect(r.reason).toMatch(/access to the terminal ended/); expect(up.closed).toBe(true);
+      // the account is disabled by someone else
+      root = await login('root@x.io'); ({ up, c } = await openShell(root)); const rootId = (await t.users.findByEmail('root@x.io'))!.id;
+      await t.users.update(rootId, { disabled: true } as any); await t.app.get((await import('../src/auth/session.store')).SessionStore).revokeAll(rootId); r = await c.closed; expect(r.code).toBe(4403); expect(up.closed).toBe(true);
+      await t.users.update(rootId, { disabled: false } as any);
+      // terminal:use is taken away
+      root = await login('root@x.io'); ({ up, c } = await openShell(root)); await t.users.update(rootId, { role: 'viewer' } as any); r = await c.closed; expect(r.code).toBe(4403); expect(up.closed).toBe(true);
+      expect(t.audit.rows.filter((x) => x.action === 'terminal.session.ended').map((x) => (x.meta as any).reason)).toEqual(expect.arrayContaining(['your access to the terminal ended']));
+    });
+    it('a shell stays open while its owner is still allowed to have it', async () => {
+      await listen(); t.terminal.opts.watchMs = 30; const up = upstream(); const c: any = await connect((await ticket().expect(200)).body.ticket, cookieOf(root));
+      await new Promise((r) => setTimeout(r, 200)); expect(up.closed).toBe(false); c.ws.close();
+    });
     it('typing keeps a session from idling out', async () => {
       await listen(); const up = upstream(); t.terminal.opts.idleMs = 250; const c: any = await connect((await ticket().expect(200)).body.ticket, cookieOf(root));
       for (let i = 0; i < 4; i++) { await new Promise((r) => setTimeout(r, 120)); c.ws.send(Buffer.from('x'), { binary: true }); } expect(up.closed).toBe(false); c.ws.close();

@@ -23,6 +23,13 @@ export class SessionStore {
     await this.kv.set(`sess:${sid}`, raw, SESSION_TTL_SEC);
     return s.userId;
   }
+  /** Who the session belongs to, or null if it is unknown, expired or revoked, without extending it (for checking that a long-lived connection is still allowed). */
+  async peek(sid: string | undefined): Promise<string | null> {
+    if (!sid || sid.length > 100) return null;
+    const raw = await this.kv.get(`sess:${sid}`); if (!raw) return null;
+    const s = JSON.parse(raw) as { userId: string; v: number };
+    return s.v === (await this.version(s.userId)) ? s.userId : null;
+  }
   destroy(sid: string) { return this.kv.del(`sess:${sid}`); }
   async revokeAll(userId: string) { await this.kv.set(`sessver:${userId}`, String((await this.version(userId)) + 1)); }
 }

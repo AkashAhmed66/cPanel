@@ -76,11 +76,12 @@ export class DeployService implements OnModuleInit {
   }
 
   /** Deploys an image a pipeline just built (it exists on this host only, so it is never pulled). Compose applications cannot take a single image. */
-  async deployImage(actor: string, appId: string, imageRef: string, note: string) {
+  async deployImage(actor: string, appId: string, imageRef: string, note: string, commit?: { sha: string | null; subject: string | null }) {
     const a0 = await this.repo.getApp(appId);
     if (!a0) throw new NotFoundException('Application not found');
     if (a0.sourceType === 'compose') throw new BadRequestException('A pipeline cannot deploy a single image to a compose application');
     const { dep } = await this.begin(actor, appId, 'pipeline', imageRef);
+    if (commit?.sha && /^[0-9a-f]{40,64}$/.test(commit.sha)) await this.repo.updateDeployment(dep.id, { commit: commit.sha, commitSubject: (commit.subject ?? '').slice(0, 200) || null }); // the history says which commit the pipeline built
     await this.audit.record({ actorId: actor, action: 'app.deploy', target: appId, meta: { deployment: dep.number, pipeline: note } });
     this.launch(dep.id, async (line) => { line(`Deploying ${imageRef} (${note})`); return imageRef; });
     return dep;

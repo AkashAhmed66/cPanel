@@ -31,7 +31,7 @@ curl -s http://localhost/api/health    # {"status":"ok"}   (use your HTTP port i
 | --- | --- | --- | --- |
 | 80, 443 | nginx | **yes** | The panel and every site you host. 80 also answers certificate challenges and redirects to HTTPS. |
 | 53 tcp+udp | PowerDNS | **only if you host DNS here** | The authoritative name server for your zones. Needed on the public internet for the domains you delegate to this server. |
-| 25, 465, 587, 993, 995 | mail server | **only after you install mail** | SMTP, submission, IMAP and POP3 over TLS. Published only when the mail server exists; `MAIL_PORT_OFFSET` shifts them if your host blocks or uses the standard ones. |
+| 25, 465, 993, 995 | mail server | **only after you install mail** | SMTP, SMTP over TLS (also used for submission), IMAP over TLS and POP3 over TLS. Published only when the mail server exists; `MAIL_PORT_OFFSET` shifts them if your host blocks or uses the standard ones. |
 | 7788 | agent | **never** | The agent's API. Not published: only the other containers can reach it, with a bearer token. |
 | 4000, 3000 | api, web | **never** | Reached only through nginx. |
 | 5432, 6379 | postgres, redis | **never** | Only inside Docker's network. Not published. |

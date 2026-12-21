@@ -63,6 +63,11 @@ describe('auth', () => {
       const e = await request(http).post('/api/auth/2fa/enable').set('Cookie', c).send({ code: authenticator.generate(s.body.secret) }).expect(201);
       return { secret: s.body.secret as string, codes: e.body.recoveryCodes as string[] };
     }
+    it('cannot be restarted while it is on: that would switch it off without a password or code', async () => {
+      const { secret } = await enable(); const c = (await login('correct-horse-1', { totp: authenticator.generate(secret) }).expect(201)).headers['set-cookie'][0];
+      const r = await request(http).post('/api/auth/2fa/setup').set('Cookie', c).expect(409); expect(r.body.error.message).toMatch(/already on/);
+      await login().expect(401); // still asks for a code
+    });
     it('issues 10 recovery codes and then requires a code at login', async () => {
       const { secret, codes } = await enable();
       expect(codes).toHaveLength(10);

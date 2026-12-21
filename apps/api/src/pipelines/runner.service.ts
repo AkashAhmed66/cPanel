@@ -254,7 +254,7 @@ export class RunnerService implements OnModuleInit {
       if (!pipeline.appId) return { ok: false, error: 'This pipeline is not linked to an application. Choose one in the pipeline settings.' };
       if (!fresh.imageRef) return { ok: false, error: 'There is no built image to deploy' };
       line(`Deploying ${fresh.imageRef}`);
-      const dep = await this.deploys.deployImage(run.actorId ?? pipeline.createdBy ?? 'pipeline', pipeline.appId, fresh.imageRef, `${pipeline.slug}#${run.number}`);
+      const dep = await this.deploys.deployImage(run.actorId ?? pipeline.createdBy ?? 'pipeline', pipeline.appId, fresh.imageRef, `${pipeline.slug}#${run.number}`, { sha: fresh.commitSha ?? null, subject: fresh.commitMessage ?? null });
       await this.repo.updateRun(run.id, { deploymentId: dep.id });
       line(`Deployment #${dep.number} started; waiting for it to become healthy`);
       const done = await this.deploys.waitForDeployment(dep.id, this.opts.deployTimeoutMs, this.opts.deployPollMs);

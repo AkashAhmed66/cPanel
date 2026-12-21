@@ -11,7 +11,7 @@ curl -H "Authorization: Bearer pnl_…" https://panel.example.com/api/apps
 ```
 
 - A token can only do what you picked, and never more than your own role allows *today*: if you lose a permission the token loses it too; if your account is disabled the token stops working.
-- `users:manage`, `roles:manage` and `terminal:use` cannot be given to a token.
+- `users:manage`, `roles:manage`, `terminal:use`, `updates:manage`, `webhooks:manage`, `webhooks:view` and `alerts:manage` cannot be given to a token.
 - Sign-in, account, token and terminal routes are **session only**; a token gets `403` there.
 - The secret is shown once. Only its SHA-256 is stored. Tokens expire (default 90 days, at most 365) and can be revoked at any time; at most 25 active tokens per user.
 

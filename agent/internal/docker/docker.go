@@ -77,6 +77,21 @@ func mapErr(err error) error {
 	return err
 }
 
+// portsOf lists a container's ports once each. Docker reports a published port twice, once for IPv4 and once for IPv6, which made one
+// container look as if it claimed the same host port as another.
+func portsOf(in []container.Port) []Port {
+	out := []Port{}
+	seen := map[Port]bool{}
+	for _, p := range in {
+		q := Port{Private: int(p.PrivatePort), Public: int(p.PublicPort), Type: p.Type}
+		if !seen[q] {
+			seen[q] = true
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
 func (e *Engine) List(ctx context.Context) ([]Container, error) {
 	cs, err := e.c.ContainerList(ctx, container.ListOptions{All: true})
 	if err != nil {
@@ -88,10 +103,7 @@ func (e *Engine) List(ctx context.Context) ([]Container, error) {
 		if len(c.Names) > 0 {
 			name = strings.TrimPrefix(c.Names[0], "/")
 		}
-		ports := []Port{}
-		for _, p := range c.Ports {
-			ports = append(ports, Port{Private: int(p.PrivatePort), Public: int(p.PublicPort), Type: p.Type})
-		}
+		ports := portsOf(c.Ports)
 		out = append(out, Container{ID: c.ID, Name: name, Image: c.Image, State: c.State, Status: c.Status, Created: c.Created, Ports: ports, Labels: publicLabels(c.Labels)})
 	}
 	return out, nil

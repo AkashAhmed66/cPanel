@@ -37,7 +37,7 @@ Usage: install.sh [options]
       --dns-port N          the panel's DNS server (default 53; another port breaks public delegation)
       --public-ip IP        address the panel advertises in DNS records (default: this server's main address)
       --acme-email EMAIL    contact address for Let's Encrypt certificates
-      --mail-port-offset N  move the mail ports (25, 465, 587, 993, 995) up by N when the host uses or blocks them
+      --mail-port-offset N  move the mail ports (25, 465, 993, 995) up by N when the host uses or blocks them
   -h, --help
 
 Every option can also be given as an environment variable of the same name as in .env
@@ -218,7 +218,7 @@ else
     else fail "port $DNS_PORT (DNS) is already in use; free it or choose --dns-port N"; fi
   else ok "port $DNS_PORT free (DNS)"; fi
   # mail is optional (installed later from the panel); only report, because the ports can be shifted
-  for p in 25 465 587 993 995; do
+  for p in 25 465 993 995; do
     mp=$((p + MAIL_OFFSET))
     port_busy "$mp" && warn "mail port $mp is in use; if you plan to run a mail server, use --mail-port-offset N or free it"
   done

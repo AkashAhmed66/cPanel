@@ -36,7 +36,7 @@ export default function Dashboard() {
     <div className="space-y-5">
       {alerts.data && alerts.data.firing > 0 && <Link href="/monitoring" className={`mb-4 block rounded-md border px-4 py-2 text-sm ${alerts.data.critical ? 'border-bad/40 bg-bad/10 text-bad' : 'border-warn bg-warn/10 text-warn'}`}>{alerts.data.firing} alert{alerts.data.firing === 1 ? ' is' : 's are'} firing{alerts.data.critical ? ` (${alerts.data.critical} critical)` : ''}. View alerts</Link>}
       <PageHeader title="Overview" actions={<div className="flex gap-1" role="group" aria-label="Time range">{RANGES.map((r) => <button key={r} className={`btn ${r === range ? 'btn-primary' : ''}`} onClick={() => setRange(r)}>{r}</button>)}</div>} />
-      {down && <ErrorBanner>The host agent is unreachable, so live server data is unavailable. Check that the panel-agent service is running.</ErrorBanner>}
+      {down && <ErrorBanner>The host agent is unreachable, so live server data is unavailable. Check that the agent service is running (`docker compose ps agent` on the server).</ErrorBanner>}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         {live.isLoading ? Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24" />) : <>
           <Stat label="CPU" value={m ? `${m.cpuPercent.toFixed(0)}%` : '—'} sub={m ? `load ${m.load.map((l) => l.toFixed(2)).join(' ')}` : undefined} />

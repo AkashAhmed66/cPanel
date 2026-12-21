@@ -58,7 +58,11 @@ function Browser({ vol, path, go }: { vol: Vol; path: string; go(p: string): voi
     if (!name) return; const v = name.value.trim(); if (!v) return;
     try {
       if (name.kind === 'folder') await post('mkdir', { path: joinPath(path, v) });
-      else if (name.kind === 'file') await api(`/files/${enc(vol.name)}/content`, { method: 'PUT', json: { path: joinPath(path, v), content: '' } });
+      else if (name.kind === 'file') {
+        // saving content over a name replaces what is there, so an existing name is refused here instead of being emptied
+        if ((list.data ?? []).some((e) => e.name === v)) throw new Error(`“${v}” already exists in this folder`);
+        await api(`/files/${enc(vol.name)}/content`, { method: 'PUT', json: { path: joinPath(path, v), content: '' } });
+      }
       else if (name.kind === 'rename') await post('move', { from: name.from, to: joinPath(parentPath(name.from!), v) });
       else await post('copy', { from: name.from, to: joinPath(parentPath(name.from!), v) });
       setName(null); refresh();

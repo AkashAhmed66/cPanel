@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service';
 import { USER_REPO } from '../infra/tokens';
 import type { UserRepo } from '../users/types';
@@ -64,7 +64,10 @@ export class AuthService {
     return this.sessions.create(userId);
   }
   async setup2fa(userId: string) {
-    const user = (await this.users.findById(userId))!; const s = this.totp.newSecret(user.email);
+    const user = (await this.users.findById(userId))!;
+    // Starting again would replace the secret and switch two-factor sign-in off, with no password or code asked: it has to be turned off properly first.
+    if (user.totpEnabled) throw new ConflictException('Two-factor sign-in is already on. Turn it off (this asks for your password) before setting it up again.');
+    const s = this.totp.newSecret(user.email);
     await this.users.update(userId, { totpSecretEnc: s.enc, totpEnabled: false });
     return { secret: s.secret, otpauthUrl: s.otpauthUrl };
   }

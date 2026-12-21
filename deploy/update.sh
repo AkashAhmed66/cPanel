@@ -139,7 +139,7 @@ do_apply() {
 
   host_path_ok || { refuse "this server's project folder is not a Linux path the updater can share with Docker (updates need a Linux host)"; return 2; }
   [ -z "$(git status --porcelain --untracked-files=no)" ] || { refuse "the checkout has local changes to tracked files; commit or discard them first"; return 2; }
-  if [ -f "$STATE" ] && [ "$(jq -r .status "$STATE")" = running ]; then refuse "a previous update was interrupted (see $STATE); run 'rollback' or recover by hand first"; return 2; fi
+  if [ -f "$STATE" ] && [ "$(jq -r .status "$STATE")" = running ]; then refuse "a previous update was interrupted (see $STATE); check 'git log' and 'docker compose ps', and once the stack is healthy delete $STATE and run again (or recover by hand, see the log)"; return 2; fi
   [ "$(df -Pk . | awk 'NR==2{print $4}')" -ge "$MIN_FREE_KB" ] || { refuse "less than 5 GB free on this disk"; return 2; }
   DC version >/dev/null 2>&1 || { refuse "docker compose is not available to the updater"; return 2; }
   [ "$(dbq 'select 1')" = 1 ] || { refuse "the database is not answering, so a safe backup cannot be taken"; return 2; }

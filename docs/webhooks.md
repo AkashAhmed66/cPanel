@@ -66,7 +66,7 @@ The list contains operational outcomes only. Nothing about sign-ins, passwords, 
 }
 ```
 
-`actor` is `null` for things nobody started (a schedule, the update finishing). `data` is what the audit log records for that event, with passwords, tokens and keys already removed; it is replaced by `{"truncated": true}` when it would exceed 16 KB. Fields may be added over time: ignore ones you do not know.
+`actor` is `null` for things nobody started (a schedule, an alert); an update's event names the person who started it. `data` is what the audit log records for that event, with passwords, tokens and keys already removed; it is replaced by `{"truncated": true}` when it would exceed 16 KB. Fields may be added over time: ignore ones you do not know.
 
 ## Verifying the signature
 
