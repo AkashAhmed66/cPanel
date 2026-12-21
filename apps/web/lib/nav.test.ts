@@ -3,6 +3,9 @@ import { NAV, visibleNav } from './nav';
 const labels = (p: string[]) => visibleNav(p).flatMap((g) => g.items.map((i) => i.label));
 
 describe('visibleNav', () => {
+  it('shows Documentation to everyone, highlighted for every page below it', () => {
+    const doc = visibleNav([]).flatMap((g) => g.items).find((i) => i.label === 'Documentation'); expect(doc).toMatchObject({ href: '/docs', prefix: true }); expect(doc!.perm).toBeUndefined();
+  });
   it('shows Overview to everyone', () => { expect(labels([])).toContain('Overview'); });
   it('hides Users & Permissions without users:view', () => {
     expect(labels(['server:view', 'docker:view'])).not.toContain('Users & Permissions');

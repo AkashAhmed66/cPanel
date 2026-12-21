@@ -1,11 +1,11 @@
 import type { Permission } from '@panel/shared';
 
-export interface NavItem { label: string; href: string; perm?: Permission; soon?: boolean }
+export interface NavItem { label: string; href: string; perm?: Permission; soon?: boolean; /** highlighted for every page below this one too */ prefix?: boolean }
 export interface NavGroup { title: string; items: NavItem[] }
 
 // Mirrors SRS §4.3. Entries without a built page are `soon` (visible, disabled).
 export const NAV: NavGroup[] = [
-  { title: '', items: [{ label: 'Overview', href: '/' }] },
+  { title: '', items: [{ label: 'Overview', href: '/' }, { label: 'Documentation', href: '/docs', prefix: true }] }, // near the top so that it is found without scrolling
   { title: 'PROJECTS', items: [
     { label: 'Applications', href: '/apps', perm: 'apps:view' },
     { label: 'Git Repositories', href: '/git', perm: 'apps:view' } ] },

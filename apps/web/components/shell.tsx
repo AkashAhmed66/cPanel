@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Box, Boxes, Database, Globe, GitBranch, HardDrive, History, Image as ImageIcon, KeyRound, LayoutDashboard, Server, LockKeyhole, LogOut, Mail, MailOpen, Moon, Forward, ListOrdered, TerminalSquare, FolderTree, Activity, DatabaseBackup, Network, Rocket, ShieldCheck, Sun, Users, Workflow, type LucideIcon } from 'lucide-react';
+import { BookOpen, Box, Boxes, Database, Globe, GitBranch, HardDrive, History, Image as ImageIcon, KeyRound, LayoutDashboard, Server, LockKeyhole, LogOut, Mail, MailOpen, Moon, Forward, ListOrdered, TerminalSquare, FolderTree, Activity, DatabaseBackup, Network, Rocket, ShieldCheck, Sun, Users, Workflow, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -12,7 +12,7 @@ const ICONS: Record<string, LucideIcon> = {
   '/': LayoutDashboard, '/apps': Rocket, '/git': GitBranch, '/deployments': History, '/pipelines': Workflow,
   '/docker/containers': Boxes, '/docker/images': ImageIcon, '/docker/volumes': HardDrive, '/docker/networks': Network, '/terminal': TerminalSquare, '/files': FolderTree, '/processes': Activity, '/backups': DatabaseBackup, '/settings/tokens': KeyRound, '/databases': Database,
   '/domains': Globe, '/dns': Network, '/ssl': LockKeyhole, '/mail': MailOpen, '/mail/domains': Globe, '/mail/mailboxes': Mail, '/mail/forwarders': Forward, '/mail/queue': ListOrdered,
-  '/nginx': Server, '/settings/users': Users, '/settings/registries': KeyRound,
+  '/nginx': Server, '/docs': BookOpen, '/settings/users': Users, '/settings/registries': KeyRound,
 };
 const iconFor = (href: string) => ICONS[href] ?? Box;
 
@@ -40,7 +40,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <div key={g.title || 'root'}>
               {g.title && <div className="mb-1 px-2 text-[11px] font-medium uppercase tracking-wider text-mute">{g.title}</div>}
               {g.items.map((i) => {
-                const Icon = iconFor(i.href); const active = path === i.href;
+                const Icon = iconFor(i.href); const active = path === i.href || (!!i.prefix && path.startsWith(i.href + '/'));
                 return i.soon
                   ? <div key={i.href} title="Coming soon" aria-disabled="true" className="flex cursor-not-allowed items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-mute/60"><Icon size={16} className="shrink-0" />{i.label}</div>
                   : <Link key={i.href} href={i.href} aria-current={active ? 'page' : undefined} className={`flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-line/50 ${active ? 'bg-accent/15 font-medium text-accent' : 'text-mute hover:text-fg'}`}><Icon size={16} className="shrink-0" />{i.label}</Link>;
