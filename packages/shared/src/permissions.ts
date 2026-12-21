@@ -6,6 +6,7 @@ export const PERMISSIONS = [
   'pipelines:view', 'pipelines:manage', 'pipelines:run',
   'backups:view', 'backups:manage', 'backups:restore',
   'updates:view', 'updates:manage',
+  'webhooks:view', 'webhooks:manage',
   'domains:view', 'domains:manage',
   'users:view', 'users:manage', 'roles:manage',
   'audit:view', 'settings:manage', 'terminal:use',
@@ -15,7 +16,7 @@ export type Permission = (typeof PERMISSIONS)[number];
 export const ROLES = ['super_admin', 'administrator', 'developer', 'database_admin', 'email_admin', 'viewer'] as const;
 export type RoleName = (typeof ROLES)[number];
 
-const SENSITIVE_VIEWS = ['users:view', 'audit:view', 'updates:view'];
+const SENSITIVE_VIEWS = ['users:view', 'audit:view', 'updates:view', 'webhooks:view'];
 const views = PERMISSIONS.filter((p) => p.endsWith(':view') && !SENSITIVE_VIEWS.includes(p));
 
 export const ROLE_DEFAULTS: Record<RoleName, readonly Permission[]> = {

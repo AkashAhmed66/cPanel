@@ -59,18 +59,24 @@ export function publicOnlyLookup(host: string, opts: LookupOptions, cb: (err: Er
 }
 
 /** POSTs JSON. Redirects are never followed, and the connection itself refuses private addresses. */
-export function postJson(url: string, body: unknown): Promise<number> {
+export function postRaw(url: string, raw: string, headers: Record<string, string>, timeoutMs = 10_000): Promise<{ status: number; ms: number }> {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     const lit = u.hostname.replace(/^\[|\]$/g, '');
     if (net.isIP(lit) && isPrivateAddress(lit)) return reject(new UnsafeUrlError('that address is on a private network, which notifications cannot reach')); // literals skip DNS, so check them here
-    const payload = Buffer.from(JSON.stringify(body));
+    const payload = Buffer.from(raw);
+    const t0 = Date.now();
     const req = (u.protocol === 'https:' ? https : http).request(u, {
-      method: 'POST', timeout: 10_000, lookup: publicOnlyLookup as any,
-      headers: { 'content-type': 'application/json', 'content-length': String(payload.length), 'user-agent': 'panel-pipelines' },
-    }, (res) => { res.resume(); resolve(res.statusCode ?? 0); });
+      method: 'POST', timeout: timeoutMs, lookup: publicOnlyLookup as any,
+      headers: { ...headers, 'content-length': String(payload.length) },
+    }, (res) => { res.resume(); res.on('end', () => resolve({ status: res.statusCode ?? 0, ms: Date.now() - t0 })); });
     req.on('timeout', () => req.destroy(new Error('timed out')));
     req.on('error', reject);
     req.end(payload);
   });
+}
+
+/** Notifications from pipelines: JSON, no redirects, public addresses only (checked again when the connection is made). */
+export function postJson(url: string, body: unknown): Promise<number> {
+  return postRaw(url, JSON.stringify(body), { 'content-type': 'application/json', 'user-agent': 'panel-pipelines' }).then((r) => r.status);
 }

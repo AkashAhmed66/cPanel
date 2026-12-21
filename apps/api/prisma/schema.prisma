@@ -405,3 +405,37 @@ model BackupRun {
   finishedAt DateTime?
   @@index([startedAt])
 }
+
+model Webhook {
+  id               String            @id @default(uuid())
+  name             String
+  url              String
+  secretEnc        String
+  events           String[]
+  enabled          Boolean           @default(true)
+  disabledReason   String?
+  consecutiveFails Int               @default(0)
+  lastDeliveryAt   DateTime?
+  lastStatus       String? // succeeded | failed
+  createdBy        String?
+  createdAt        DateTime          @default(now())
+  deliveries       WebhookDelivery[]
+}
+
+model WebhookDelivery {
+  id            String    @id @default(uuid())
+  webhookId     String
+  webhook       Webhook   @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  event         String
+  payload       Json
+  status        String // pending | succeeded | failed | dead
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime?
+  lastStatusCode Int?
+  lastError     String?
+  durationMs    Int?
+  createdAt     DateTime  @default(now())
+  finishedAt    DateTime?
+  @@index([webhookId, createdAt])
+  @@index([status, nextAttemptAt])
+}

@@ -37,7 +37,7 @@ export function ageText(iso: string | null, now = Date.now()): string {
   return s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} minutes ago` : s < 129600 ? `${Math.round(s / 3600)} hours ago` : `${Math.round(s / 86400)} days ago`;
 }
 /** Scopes a token may carry, grouped for the form. The ones that stay with a signed-in person are never offered. */
-export const FORBIDDEN_SCOPES = ['roles:manage', 'users:manage', 'terminal:use', 'updates:manage'];
+export const FORBIDDEN_SCOPES = ['roles:manage', 'users:manage', 'terminal:use', 'updates:manage', 'webhooks:manage', 'webhooks:view'];
 export function groupScopes(perms: string[]): { area: string; scopes: string[] }[] {
   const g = new Map<string, string[]>();
   for (const p of perms.filter((x) => !FORBIDDEN_SCOPES.includes(x))) { const [a] = p.split(':'); g.set(a, [...(g.get(a) ?? []), p]); }

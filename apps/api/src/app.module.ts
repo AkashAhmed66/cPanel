@@ -36,6 +36,8 @@ import { TokensService } from './tokens/tokens.service';
 import { BackupsController } from './backups/backups.controller';
 import { BackupService } from './backups/backups.service';
 import { AuditController } from './audit/audit.controller';
+import { WebhooksController } from './webhooks/webhooks.controller';
+import { WebhooksService } from './webhooks/webhooks.service';
 import { UpdatesController } from './updates/updates.controller';
 import { UpdatesService } from './updates/updates.service';
 import { DefinitionRegistry } from './services/registry';
@@ -50,8 +52,8 @@ import { Public } from './rbac/decorators';
 
 @Module({
   imports: [InfraModule],
-  controllers: [HealthController, AuthController, UsersController, ServerController, DockerController, AppsController, RegistriesController, DomainsController, DnsController, DatabasesController, MailController, PipelinesController, DockerAdminController, FilesController, TerminalController, TokensController, BackupsController, UpdatesController, AuditController],
-  providers: [AuditService, SessionStore, RateLimiter, TotpService, AuthService, UsersService, AppsService, DeployService, RegistriesService, DomainsService, DnsService, DatabasesService, MailService, PipelinesService, RunnerService, TerminalService, TokensService, BackupService, UpdatesService, DefinitionRegistry, CertsService, NginxService, RenewalService,
+  controllers: [HealthController, AuthController, UsersController, ServerController, DockerController, AppsController, RegistriesController, DomainsController, DnsController, DatabasesController, MailController, PipelinesController, DockerAdminController, FilesController, TerminalController, TokensController, BackupsController, UpdatesController, AuditController, WebhooksController],
+  providers: [AuditService, SessionStore, RateLimiter, TotpService, AuthService, UsersService, AppsService, DeployService, RegistriesService, DomainsService, DnsService, DatabasesService, MailService, PipelinesService, RunnerService, TerminalService, TokensService, BackupService, UpdatesService, WebhooksService, DefinitionRegistry, CertsService, NginxService, RenewalService,
     { provide: APP_GUARD, useClass: OriginGuard }, { provide: APP_GUARD, useClass: AuthGuard }, { provide: APP_GUARD, useClass: PermissionsGuard }],
 })
 export class AppModule implements NestModule {

@@ -10,7 +10,7 @@ import type { TokenRecord, TokenRepo } from './types';
 
 export const TOKEN_PREFIX = 'pnl_';
 /** Permissions a token can never carry: they lead to account takeover or an interactive shell, which belong to a signed-in person. */
-export const FORBIDDEN_SCOPES: Permission[] = ['roles:manage', 'users:manage', 'terminal:use', 'updates:manage'];
+export const FORBIDDEN_SCOPES: Permission[] = ['roles:manage', 'users:manage', 'terminal:use', 'updates:manage', 'webhooks:manage', 'webhooks:view'];
 export const MAX_DAYS = 365; export const DEFAULT_DAYS = 90; export const MAX_PER_USER = 25; export const MAX_RATE = 1200;
 
 export const createSchema = z.object({

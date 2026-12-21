@@ -1,5 +1,7 @@
 export const ENV = Symbol('ENV');
 export const KV = Symbol('KV');
+export const WEBHOOK_REPO = Symbol('WEBHOOK_REPO');
+export const WEBHOOK_POST = Symbol('WEBHOOK_POST');
 export const USER_REPO = Symbol('USER_REPO');
 export const ROLE_REPO = Symbol('ROLE_REPO');
 export const AUDIT_STORE = Symbol('AUDIT_STORE');
