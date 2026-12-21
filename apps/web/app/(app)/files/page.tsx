@@ -73,8 +73,8 @@ function Browser({ vol, path, go }: { vol: Vol; path: string; go(p: string): voi
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <nav aria-label="Path" className="flex flex-wrap items-center gap-1 text-sm"><button className="rounded px-1.5 py-0.5 hover:bg-line/50" onClick={() => go('')}>{vol.ownerName ?? vol.owner ?? vol.name}</button>
-          {crumbs(path).map((c) => <span key={c.path} className="flex items-center gap-1"><span className="text-mute">/</span><button className="rounded px-1.5 py-0.5 hover:bg-line/50" onClick={() => go(c.path)}>{c.name}</button></span>)}</nav>
+        <nav aria-label="Path" className="flex flex-wrap items-center gap-1 text-sm"><button className="rounded px-1.5 py-0.5 hover:bg-hover" onClick={() => go('')}>{vol.ownerName ?? vol.owner ?? vol.name}</button>
+          {crumbs(path).map((c) => <span key={c.path} className="flex items-center gap-1"><span className="text-mute">/</span><button className="rounded px-1.5 py-0.5 hover:bg-hover" onClick={() => go(c.path)}>{c.name}</button></span>)}</nav>
         <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); setSearching(q.trim()); }}><input className="input w-48" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} /><button className="btn px-2" aria-label="Search"><Search size={14} /></button>{searching && <button type="button" className="btn px-2" aria-label="Clear search" onClick={() => { setSearching(''); setQ(''); }}><X size={14} /></button>}</form>
       </div>
       {rw && <div className="flex flex-wrap gap-2"><button className="btn" onClick={() => fileInput.current?.click()} disabled={busy}><Upload size={14} /> Upload</button><input ref={fileInput} type="file" multiple hidden onChange={(e) => void upload(e.target.files)} aria-label="Choose files to upload" />

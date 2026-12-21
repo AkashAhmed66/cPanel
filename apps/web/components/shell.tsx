@@ -32,8 +32,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const groups = visibleNav(me.data.permissions);
   const crumbs = path.split('/').filter(Boolean);
   return (
-    <div className="flex min-h-screen">
-      <aside className="w-60 shrink-0 border-r border-line bg-panel p-3">
+    <div className="flex h-screen overflow-hidden">
+      <aside className="w-60 shrink-0 overflow-y-auto overscroll-contain border-r border-line bg-panel p-3">
         <div className="mb-4 px-2 text-sm font-semibold tracking-tight">Panel</div>
         <nav aria-label="Main" className="space-y-4">
           {groups.map((g) => (
@@ -43,14 +43,14 @@ export function Shell({ children }: { children: ReactNode }) {
                 const Icon = iconFor(i.href); const active = path === i.href || (!!i.prefix && path.startsWith(i.href + '/'));
                 return i.soon
                   ? <div key={i.href} title="Coming soon" aria-disabled="true" className="flex cursor-not-allowed items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-mute/60"><Icon size={16} className="shrink-0" />{i.label}</div>
-                  : <Link key={i.href} href={i.href} aria-current={active ? 'page' : undefined} className={`flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-line/50 ${active ? 'bg-accent/15 font-medium text-accent' : 'text-mute hover:text-fg'}`}><Icon size={16} className="shrink-0" />{i.label}</Link>;
+                  : <Link key={i.href} href={i.href} aria-current={active ? 'page' : undefined} className={`flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-hover ${active ? 'bg-accent/15 font-medium text-accent' : 'text-mute hover:text-fg'}`}><Icon size={16} className="shrink-0" />{i.label}</Link>;
               })}
             </div>
           ))}
         </nav>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between border-b border-line px-6 py-3">
+        <header className="flex shrink-0 items-center justify-between border-b border-line px-6 py-3">
           <div className="text-sm text-mute" aria-label="Breadcrumb">{['Home', ...crumbs].join(' / ')}</div>
           <div className="flex items-center gap-2">
             <span className="text-sm text-mute">{me.data.email} · {me.data.role}</span>
@@ -59,7 +59,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <button className="btn" onClick={async () => { await api('/auth/logout', { method: 'POST' }).catch(() => {}); qc.clear(); router.replace('/login'); }}><LogOut size={14} /> Sign out</button>
           </div>
         </header>
-        <main className="flex-1 p-6">{children}</main>
+        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6">{children}</main>
       </div>
     </div>
   );

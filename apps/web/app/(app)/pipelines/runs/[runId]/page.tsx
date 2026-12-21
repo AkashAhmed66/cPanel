@@ -62,7 +62,7 @@ function Step({ runId, s, open, onToggle, now }: { runId: string; s: StepView; o
   useEffect(() => { if (active && box.current) box.current.scrollTop = box.current.scrollHeight; }, [log.data?.log, active]);
   return (
     <div className="card overflow-hidden">
-      <button className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-line/30" aria-expanded={open} onClick={onToggle}>
+      <button className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-hover/70" aria-expanded={open} onClick={onToggle}>
         <span className="flex min-w-0 items-center gap-2"><span className={`h-2.5 w-2.5 shrink-0 rounded-full ${STEP_TONE[s.status]} ${active ? 'animate-pulse' : ''}`} aria-label={s.status} /><span className="font-medium">{s.name}</span><span className="text-xs text-mute">{KIND_LABEL[s.kind]}</span></span>
         <span className="flex shrink-0 items-center gap-3 text-xs text-mute">{s.exitCode !== null && s.exitCode !== 0 && <span>exit {s.exitCode}</span>}<span className="capitalize">{s.status}</span><span>{duration(s.startedAt, s.finishedAt, now)}</span></span>
       </button>

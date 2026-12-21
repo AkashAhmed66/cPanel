@@ -17,7 +17,7 @@ export default function Pipelines() {
       {list.isLoading ? <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-16" />)}</div>
         : !list.data?.length ? <EmptyState title="No pipelines yet" hint={can ? 'A pipeline checks out your repository, runs your tests in a sandbox, builds an image and deploys it, on every push.' : 'Ask someone with pipeline access to create one.'} />
         : <div className="card divide-y divide-line">{list.data.map((p) => (
-          <Link key={p.id} href={`/pipelines/${p.id}`} className="flex flex-wrap items-center justify-between gap-4 p-4 hover:bg-line/30">
+          <Link key={p.id} href={`/pipelines/${p.id}`} className="flex flex-wrap items-center justify-between gap-4 p-4 hover:bg-hover/70">
             <div className="min-w-0">
               <div className="flex items-center gap-2 font-medium">{p.name}{!p.enabled && <span className="rounded border border-line px-1.5 text-xs font-normal text-mute">off</span>}{!p.valid && <span className="rounded border border-warn px-1.5 text-xs font-normal text-warn">invalid</span>}</div>
               <div className="mt-0.5 truncate text-xs text-mute">{p.gitUrl} · {p.triggers?.push.length ? `push to ${p.triggers.push.join(', ')}` : 'manual'}{p.triggers?.schedule ? ` · ${p.triggers.schedule}` : ''}</div>

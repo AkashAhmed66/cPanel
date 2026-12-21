@@ -23,7 +23,7 @@ export default function Processes() {
         </section>
         <section><h2 className="mb-2 font-medium">Processes</h2>
           <div className="card divide-y divide-line">{(list.data ?? []).filter((c) => c.state === 'running').map((c) => (
-            <div key={c.id}><button className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-line/30" aria-expanded={open === c.name} onClick={() => setOpen(open === c.name ? null : c.name)}><span className="font-medium">{c.name}</span><span className="text-xs text-mute">{c.image}</span></button>
+            <div key={c.id}><button className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-hover/70" aria-expanded={open === c.name} onClick={() => setOpen(open === c.name ? null : c.name)}><span className="font-medium">{c.name}</span><span className="text-xs text-mute">{c.image}</span></button>
               {open === c.name && <Top name={c.name} />}</div>))}</div>
         </section></>}
     </div>

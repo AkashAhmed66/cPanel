@@ -1,11 +1,23 @@
 @tailwind base; @tailwind components; @tailwind utilities;
-:root { --bg:#fafafa; --panel:#ffffff; --line:#e5e5ea; --fg:#16161a; --mute:#6b6b76; --accent:#5e6ad2; --ok:#2f9e63; --warn:#d99a1f; --bad:#d64545; }
-.dark { --bg:#0e0e11; --panel:#151519; --line:#25252c; --fg:#ececf1; --mute:#8b8b97; --accent:#7c86f0; --ok:#46c183; --warn:#e4b04a; --bad:#ef6767; }
+:root { --bg:#fafafa; --panel:#ffffff; --line:#e5e5ea; --fg:#16161a; --mute:#6b6b76; --accent:#5e6ad2; --ok:#2f9e63; --warn:#d99a1f; --bad:#d64545; --hover:#ececf2; --accent-hover:#4a55bd; --bad-hover:#bf3636; }
+.dark { --bg:#0e0e11; --panel:#151519; --line:#25252c; --fg:#ececf1; --mute:#8b8b97; --accent:#7c86f0; --ok:#46c183; --warn:#e4b04a; --bad:#ef6767; --hover:#2b2b35; --accent-hover:#9099f7; --bad-hover:#f58080; }
 html, body { background: var(--bg); color: var(--fg); font-family: Inter, ui-sans-serif, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 @layer components {
-  .btn { @apply inline-flex items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-1.5 text-sm hover:bg-line/50 disabled:opacity-50 disabled:cursor-not-allowed; }
-  .btn-primary { @apply border-transparent bg-accent text-white hover:opacity-90; }
-  .btn-danger { @apply border-transparent bg-bad text-white hover:opacity-90; }
-  .input { @apply w-full rounded-md border border-line bg-panel px-3 py-2 text-sm outline-none focus:border-accent; }
+  /* Buttons lift to a clearly lighter (dark theme) or darker (light theme) surface with a firmer border on hover, and show a ring for keyboard focus. */
+  .btn { @apply inline-flex items-center gap-1.5 rounded-md border border-line bg-panel px-3 py-1.5 text-sm transition-colors hover:border-mute/50 hover:bg-hover active:bg-line disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line disabled:hover:bg-panel focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent/70; }
+  .btn-primary { @apply border-transparent bg-accent text-white hover:border-transparent hover:bg-accent-hover active:bg-accent-hover disabled:hover:border-transparent disabled:hover:bg-accent; }
+  .btn-danger { @apply border-transparent bg-bad text-white hover:border-transparent hover:bg-bad-hover active:bg-bad-hover disabled:hover:border-transparent disabled:hover:bg-bad; }
+  .input { @apply w-full rounded-md border border-line bg-panel px-3 py-2 text-sm outline-none transition-colors hover:border-mute/50 focus:border-accent; }
   .card { @apply rounded-lg border border-line bg-panel; }
+}
+
+/* Thin, quiet scrollbars everywhere: a 6 px rounded thumb on no track, a little stronger when hovered. */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--mute) 45%, transparent) transparent; }
+@supports selector(::-webkit-scrollbar) {
+  * { scrollbar-width: auto; scrollbar-color: auto; }
+  *::-webkit-scrollbar { width: 6px; height: 6px; }
+  *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--mute) 40%, transparent); border-radius: 9999px; }
+  *::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--mute) 70%, transparent); }
+  *::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 }

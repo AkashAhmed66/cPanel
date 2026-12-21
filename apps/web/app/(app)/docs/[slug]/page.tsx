@@ -24,7 +24,7 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
           {next ? <Link href={`/docs/${next.slug}`} className="card flex items-center justify-end gap-2 p-3 text-right hover:border-accent"><span><span className="block text-xs text-mute">Next</span>{next.title}</span><ChevronRight size={16} /></Link> : <span />}
         </nav>
       </article>
-      {toc.length > 1 && <aside className="sticky top-4 hidden max-h-[calc(100vh-6rem)] w-56 shrink-0 self-start overflow-y-auto text-sm xl:block"><div className="mb-2 text-xs font-medium uppercase tracking-wider text-mute">On this page</div>
+      {toc.length > 1 && <aside className="sticky top-0 hidden max-h-[calc(100vh-8rem)] w-56 shrink-0 self-start overflow-y-auto text-sm xl:block"><div className="mb-2 text-xs font-medium uppercase tracking-wider text-mute">On this page</div>
         <ul className="space-y-1 border-l border-line">{toc.map((h) => <li key={h.id}><a href={`#${h.id}`} className={`block py-0.5 text-mute hover:text-fg ${h.level === 3 ? 'pl-6' : 'pl-3'}`}>{h.text}</a></li>)}</ul></aside>}
     </div>
   );

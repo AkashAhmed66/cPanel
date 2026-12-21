@@ -43,7 +43,7 @@ export default function Backups() {
       <div>
         <h2 className="mb-2 font-medium">History</h2>
         {runs.isLoading ? <Skeleton className="h-24" /> : !runs.data?.length ? <EmptyState title="No backups yet" /> : <div className="card divide-y divide-line">{runs.data.map((r) => { const v = verifyState(r); return (
-          <Link key={r.id} href={`/backups/runs/${r.id}`} className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-line/30">
+          <Link key={r.id} href={`/backups/runs/${r.id}`} className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-hover/70">
             <div className="min-w-0"><div className="flex items-center gap-2 font-medium"><span className={`h-2 w-2 rounded-full ${STATUS_TONE[r.status]}`} />{STATUS_TEXT[r.status]}<span className="text-xs font-normal text-mute">{new Date(r.startedAt).toLocaleString()} · {r.trigger === 'schedule' ? 'scheduled' : 'manual'} · {name(r.targetId)}</span></div>
               <div className="mt-0.5 text-xs text-mute">{r.items.length} item{r.items.length === 1 ? '' : 's'}{r.sizeBytes ? ` · ${formatSize(r.sizeBytes)}` : ''}</div>{r.error && r.status !== 'running' && <div className="mt-1 truncate text-xs text-bad">{r.error}</div>}</div>
             <span className={`rounded border px-2 py-0.5 text-xs ${v.tone === 'ok' ? 'border-ok/40 text-ok' : v.tone === 'bad' ? 'border-bad/40 text-bad' : 'border-line text-mute'}`}>{v.label}</span></Link>); })}</div>}

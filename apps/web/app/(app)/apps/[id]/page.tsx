@@ -112,7 +112,7 @@ export default function AppDetail() {
         <div className="grid gap-4 lg:grid-cols-[22rem_1fr]">
           <div className="card divide-y divide-line self-start">
             {deps.data.map((d) => (
-              <button key={d.id} onClick={() => setSelected(d.id)} className={`block w-full p-3 text-left hover:bg-line/40 ${sel === d.id ? 'bg-line/50' : ''}`}>
+              <button key={d.id} onClick={() => setSelected(d.id)} className={`block w-full p-3 text-left hover:bg-hover ${sel === d.id ? 'bg-line/50' : ''}`}>
                 <div className="flex items-center justify-between"><span className="font-medium">#{d.number}{d.trigger === 'rollback' ? ' · rollback' : ''}</span><Badge status={d.status} /></div>
                 <div className="mt-0.5 truncate text-xs text-mute">{d.commit ? `${d.commit.slice(0, 8)}${d.commitSubject ? ' ' + d.commitSubject : ''}` : d.imageRef ?? 'pending'} · {when(d.createdAt)}</div>
               </button>))}

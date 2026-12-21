@@ -18,7 +18,7 @@ export function DocsSearch() {
       {q.trim().length > 1 && (
         <div className="absolute left-0 right-0 z-20 mt-1 max-h-96 overflow-y-auto rounded-md border border-line bg-panel shadow-lg" role="listbox" aria-label="Search results">
           {hits.length === 0 ? <div className="p-3 text-sm text-mute">Nothing found for “{q}”.</div> : hits.map((h, k) => (
-            <Link key={k} role="option" aria-selected={false} href={`/docs/${h.entry.slug}${h.entry.anchor ? '#' + h.entry.anchor : ''}`} onClick={() => setQ('')} className="block border-b border-line p-2.5 last:border-0 hover:bg-line/50">
+            <Link key={k} role="option" aria-selected={false} href={`/docs/${h.entry.slug}${h.entry.anchor ? '#' + h.entry.anchor : ''}`} onClick={() => setQ('')} className="block border-b border-line p-2.5 last:border-0 hover:bg-hover">
               <div className="text-sm font-medium">{h.entry.heading}{h.entry.heading !== h.entry.title && <span className="font-normal text-mute"> · {h.entry.title}</span>}</div>
               <div className="mt-0.5 text-xs text-mute">{h.snippet}</div></Link>))}
         </div>)}
@@ -31,10 +31,10 @@ export function DocsNav() {
   return (
     <nav aria-label="Documentation" className="space-y-4 text-sm">
       <DocsSearch />
-      <Link href="/docs" className={`block rounded-md px-2 py-1 font-medium hover:bg-line/50 ${path === '/docs' ? 'bg-accent/15 text-accent' : ''}`}>All topics</Link>
+      <Link href="/docs" className={`block rounded-md px-2 py-1 font-medium hover:bg-hover ${path === '/docs' ? 'bg-accent/15 text-accent' : ''}`}>All topics</Link>
       {SECTIONS.map((s) => (
         <div key={s}><div className="mb-1 px-2 text-[11px] font-medium uppercase tracking-wider text-mute">{s}</div>
-          {DOCS.filter((d) => d.section === s).map((d) => <Link key={d.slug} href={`/docs/${d.slug}`} aria-current={path === `/docs/${d.slug}` ? 'page' : undefined} className={`block rounded-md px-2 py-1 hover:bg-line/50 ${path === `/docs/${d.slug}` ? 'bg-accent/15 font-medium text-accent' : ''}`}>{d.title}</Link>)}</div>))}
+          {DOCS.filter((d) => d.section === s).map((d) => <Link key={d.slug} href={`/docs/${d.slug}`} aria-current={path === `/docs/${d.slug}` ? 'page' : undefined} className={`block rounded-md px-2 py-1 hover:bg-hover ${path === `/docs/${d.slug}` ? 'bg-accent/15 font-medium text-accent' : ''}`}>{d.title}</Link>)}</div>))}
     </nav>
   );
 }

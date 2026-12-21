@@ -36,7 +36,7 @@ export default function MailDomains() {
         {list.error instanceof ApiError && <ErrorBanner>{list.error.message}</ErrorBanner>}
         {list.isLoading ? <Skeleton className="h-24" /> : !list.data?.length ? <EmptyState title="No mail domains yet" hint="Add the domain you want addresses on, such as example.com." />
           : <div className="card divide-y divide-line">{list.data.map((d) => (
-            <Link key={d.name} href={`/mail/domains/${encodeURIComponent(d.name)}`} className="flex items-center justify-between gap-4 p-4 hover:bg-line/30">
+            <Link key={d.name} href={`/mail/domains/${encodeURIComponent(d.name)}`} className="flex items-center justify-between gap-4 p-4 hover:bg-hover/70">
               <div><div className="font-medium">{d.name}</div><div className="text-xs text-mute">{d.hostedZone ? 'DNS is hosted here' : 'DNS is hosted elsewhere: records are added by hand'}</div></div>
               <span className={`rounded border px-2 py-0.5 text-xs ${d.dnsPublished ? 'border-ok/40 text-ok' : 'border-line text-mute'}`}>{d.dnsPublished ? 'DNS published' : 'DNS not published'}</span>
             </Link>))}</div>}

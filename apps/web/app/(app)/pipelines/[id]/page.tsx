@@ -50,7 +50,7 @@ function Runs({ runs, loading }: { runs?: RunView[]; loading: boolean }) {
   if (loading) return <Skeleton className="h-24" />;
   if (!runs?.length) return <EmptyState title="No runs yet" hint="Push to the repository, or press Run now." />;
   return <div className="card divide-y divide-line">{runs.map((r) => (
-    <Link key={r.id} href={`/pipelines/runs/${r.id}`} className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-line/30">
+    <Link key={r.id} href={`/pipelines/runs/${r.id}`} className="flex flex-wrap items-center justify-between gap-3 p-4 hover:bg-hover/70">
       <div className="min-w-0"><div className="flex items-center gap-2 font-medium"><span className={`h-2 w-2 rounded-full ${RUN_TONE[r.status]}`} />#{r.number}<span className="text-xs font-normal text-mute">{RUN_TEXT[r.status]}</span></div>
         <div className="mt-0.5 truncate text-xs text-mute">{TRIGGER_TEXT[r.trigger]} · {r.ref.replace('refs/heads/', '')}{r.commitSha ? ` · ${shortSha(r.commitSha)}` : ''}{r.commitMessage ? ` · ${r.commitMessage}` : ''}</div>
         {r.status === 'failed' && r.error && <div className="mt-1 truncate text-xs text-bad">{r.error}</div>}</div>
